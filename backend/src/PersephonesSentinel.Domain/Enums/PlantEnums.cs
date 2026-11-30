@@ -117,3 +117,27 @@ public enum MeasurementQuality
     Suspect = 1,
     OutOfRange = 2
 }
+
+public enum TaskPriority
+{
+    Info = 1,
+    Check = 2,
+    CareRecommended = 3,
+    Critical = 4
+}
+
+public enum CareTaskCategory
+{
+    CheckMoisture = 1,
+    Water = 2,
+    HoldWateringWarning = 3,
+    FertilizeCheck = 4,
+    ContainerConflict = 5,
+    SensorAlert = 6
+}
+
+public enum NotificationType
+{
+    DailySummary = 1,
+    CriticalAlert = 2
+}

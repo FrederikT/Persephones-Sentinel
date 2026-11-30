@@ -7,9 +7,12 @@ using PersephonesSentinel.Application.Care;
 using PersephonesSentinel.Application.Containers;
 using PersephonesSentinel.Application.Fertilizers;
 using PersephonesSentinel.Application.ManualChecks;
+using PersephonesSentinel.Application.Notifications;
 using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
+using PersephonesSentinel.Application.Tasks;
+using PersephonesSentinel.Infrastructure.Notifications;
 using PersephonesSentinel.Infrastructure.Persistence;
 using PersephonesSentinel.Infrastructure.Time;
 
@@ -47,6 +50,9 @@ public static class DependencyInjection
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IManualCheckRepository, ManualCheckRepository>();
         services.AddScoped<ISensorRepository, SensorRepository>();
+        services.AddScoped<ICareTaskSnoozeRepository, CareTaskSnoozeRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationChannel, WebhookNotificationChannel>();
         services.AddScoped<PlantService>();
         services.AddScoped<SpeciesProfileService>();
         services.AddScoped<ContainerService>();
@@ -54,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<CareEventService>();
         services.AddScoped<ManualCheckService>();
         services.AddScoped<SensorService>();
+        services.AddScoped<CareTaskService>();
+        services.AddScoped<NotificationService>();
 
         return services;
     }

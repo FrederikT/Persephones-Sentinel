@@ -97,6 +97,48 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.ToTable("CareEvents", (string)null);
                 });
 
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.CareTaskSnooze", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SnoozedUntilUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SnoozedUntilUtc");
+
+                    b.HasIndex("PlantId", "Category")
+                        .IsUnique();
+
+                    b.ToTable("CareTaskSnoozes", (string)null);
+                });
+
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.Fertilizer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -270,6 +312,112 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.ToTable("Measurements", (string)null);
                 });
 
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.NotificationPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("CriticalAlertsEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("DailySummaryEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DailySummaryHourLocal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MinRepeatIntervalHours")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("WebhookEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("WebhookUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("NotificationPreferences", (string)null);
+                });
+
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.NotificationRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("DeliveredViaWebhook")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeliveryError")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PlantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReadAtUtc")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlantId");
+
+                    b.HasIndex("DeduplicationKey", "CreatedAtUtc");
+
+                    b.HasIndex("IsRead", "CreatedAtUtc");
+
+                    b.ToTable("NotificationRecords", (string)null);
+                });
+
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.Plant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -386,6 +534,11 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("AdaptiveIntervalEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<int?>("CheckIntervalDaysOverride")
                         .HasColumnType("INTEGER");
@@ -664,6 +817,15 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.Navigation("Plant");
                 });
 
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.CareTaskSnooze", b =>
+                {
+                    b.HasOne("PersephonesSentinel.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.LocationHistoryEntry", b =>
                 {
                     b.HasOne("PersephonesSentinel.Domain.Entities.Plant", "Plant")
@@ -697,6 +859,14 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Sensor");
+                });
+
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.NotificationRecord", b =>
+                {
+                    b.HasOne("PersephonesSentinel.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.Plant", b =>

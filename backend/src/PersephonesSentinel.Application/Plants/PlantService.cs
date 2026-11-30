@@ -55,6 +55,11 @@ public sealed class PlantService
             plantIds,
             containerIds,
             cancellationToken);
+        var recentChecksByTarget = await _manualCheckRepository.GetRecentForTargetsAsync(
+            plantIds,
+            containerIds,
+            nowUtc.AddDays(-90),
+            cancellationToken);
         var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
             plantIds,
             containerIds,
@@ -64,11 +69,12 @@ public sealed class PlantService
             .Select(plant =>
             {
                 var latestCheck = ResolveLatestManualCheck(plant, latestChecks);
+                var recentChecks = ResolveRecentManualChecks(plant, recentChecksByTarget);
                 var activeSensor = ResolveActiveSensor(plant, activeSensors);
-                return MapSummary(plant, nowUtc, latestCheck, activeSensor);
+                return MapSummary(plant, nowUtc, latestCheck, recentChecks, activeSensor);
             })
             .OrderBy(p => p.IsArchived)
-            .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true)
+            .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true || p.Assessment.RecommendedAction == RecommendedActionType.HoldWatering)
             .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.Water)
             .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.CheckMoisture)
             .ThenBy(p => p.PrimaryLabel, StringComparer.OrdinalIgnoreCase)
@@ -168,7 +174,8 @@ public sealed class PlantService
             request.FertilizingGuidanceOverride,
             request.GrowthPhaseOverride,
             request.CustomNotes,
-            nowUtc);
+            nowUtc,
+            request.AdaptiveIntervalEnabled);
 
         await _repository.SaveChangesAsync(cancellationToken);
 
@@ -267,6 +274,40 @@ public sealed class PlantService
         return plantCheck.RecordedAtUtc >= containerCheck.RecordedAtUtc ? plantCheck : containerCheck;
     }
 
+    private static IReadOnlyList<ManualCheck> ResolveRecentManualChecks(
+        Plant plant,
+        IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>> byTargetId)
+    {
+        byTargetId.TryGetValue(plant.Id, out var plantChecks);
+        IReadOnlyList<ManualCheck>? containerChecks = null;
+        if (plant.ContainerId.HasValue)
+        {
+            byTargetId.TryGetValue(plant.ContainerId.Value, out containerChecks);
+        }
+
+        if (plantChecks is null && containerChecks is null)
+        {
+            return [];
+        }
+
+        if (plantChecks is null)
+        {
+            return containerChecks!;
+        }
+
+        if (containerChecks is null)
+        {
+            return plantChecks;
+        }
+
+        return plantChecks
+            .Concat(containerChecks)
+            .OrderByDescending(c => c.ObservedAtUtc)
+            .ThenByDescending(c => c.RecordedAtUtc)
+            .Take(10)
+            .ToList();
+    }
+
     private static ActiveSensorSnapshot? ResolveActiveSensor(
         Plant plant,
         IReadOnlyDictionary<Guid, ActiveSensorSnapshot> byTargetId)
@@ -331,13 +372,14 @@ public sealed class PlantService
         Plant plant,
         DateTimeOffset nowUtc,
         ManualCheck? latestManualCheck,
+        IReadOnlyList<ManualCheck> recentManualChecks,
         ActiveSensorSnapshot? activeSensor)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
         var assessment = PlantCareEvaluator.Evaluate(
-            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor));
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, recentManualChecks));
 
         return new PlantSummaryDto(
             plant.Id,
@@ -368,7 +410,7 @@ public sealed class PlantService
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
         var assessment = PlantCareEvaluator.Evaluate(
-            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor));
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, manualChecks));
 
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
@@ -394,7 +436,8 @@ public sealed class PlantService
                 plant.ProfileOverride.FertilizingGuidanceOverride,
                 plant.ProfileOverride.GrowthPhaseOverride,
                 plant.ProfileOverride.CustomNotes,
-                plant.ProfileOverride.UpdatedAtUtc);
+                plant.ProfileOverride.UpdatedAtUtc,
+                plant.ProfileOverride.AdaptiveIntervalEnabled);
 
         SensorSummaryDto? activeSensorDto = null;
         if (activeSensor is not null)
@@ -491,7 +534,16 @@ public sealed class PlantService
             assessment.LatestMoistureRawValue,
             assessment.LatestMoistureUnit,
             assessment.IsSensorCalibrated,
-            assessment.SensorSuitabilityWarning);
+            assessment.SensorSuitabilityWarning,
+            assessment.AdaptiveInterval is null
+                ? null
+                : new AdaptiveIntervalInfoDto(
+                    assessment.AdaptiveInterval.BaseIntervalDays,
+                    assessment.AdaptiveInterval.EffectiveIntervalDays,
+                    assessment.AdaptiveInterval.IsEnabled,
+                    assessment.AdaptiveInterval.WasAdjusted,
+                    assessment.AdaptiveInterval.BlockedByGuardrail,
+                    assessment.AdaptiveInterval.Explanation));
 
     public static CareEventDto MapCareEvent(CareEvent e, string? fertilizerNameOverride = null) =>
         new(

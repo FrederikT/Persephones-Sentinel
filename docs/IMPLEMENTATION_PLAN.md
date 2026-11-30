@@ -106,7 +106,7 @@ PersephonesSentinel/
   - `PS-NT-001` bis `PS-NT-009`
   - Geschäftsregeln: `PS-RU-010` bis `PS-RU-014`
 - **Verknüpfte Qualitätsszenarien:** `QS-05`, `QS-06`, `QS-12`, `QS-13`
-- **Status:** Offen
+- **Status:** Umgesetzt (vorsichtig adaptive Kontrollintervalle mit biologischen Schutzgrenzen & Abschaltbarkeit, serverseitige Aufgaben-Engine mit Prioritäten & Snooze ohne erfundene Pflegeereignisse, In-App-Benachrichtigungszentrum, konfigurierbarer Webhook-Kanal, Deduplizierung, serverseitiger Scheduler, Migration `AddMilestone5TasksAndNotifications`, `/tasks`-UI)
 
 ---
 

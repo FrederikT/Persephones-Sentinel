@@ -15,6 +15,11 @@ public interface IManualCheckRepository
         IReadOnlyCollection<Guid> plantIds,
         IReadOnlyCollection<Guid> containerIds,
         CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>>> GetRecentForTargetsAsync(
+        IReadOnlyCollection<Guid> plantIds,
+        IReadOnlyCollection<Guid> containerIds,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

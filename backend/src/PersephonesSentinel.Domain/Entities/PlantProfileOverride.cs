@@ -18,6 +18,7 @@ public sealed class PlantProfileOverride
     public string? CheckMethodOverride { get; private set; }
     public string? FertilizingGuidanceOverride { get; private set; }
     public GrowthPhase GrowthPhaseOverride { get; private set; }
+    public bool AdaptiveIntervalEnabled { get; private set; } = true;
     public string? CustomNotes { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
@@ -31,7 +32,8 @@ public sealed class PlantProfileOverride
         string? fertilizingGuidanceOverride,
         GrowthPhase growthPhaseOverride,
         string? customNotes,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool adaptiveIntervalEnabled = true)
     {
         if (plantId == Guid.Empty)
         {
@@ -49,6 +51,7 @@ public sealed class PlantProfileOverride
             CheckMethodOverride = NormalizeOptional(checkMethodOverride, "Kontrollmethode"),
             FertilizingGuidanceOverride = NormalizeOptional(fertilizingGuidanceOverride, "Düngehinweis"),
             GrowthPhaseOverride = growthPhaseOverride,
+            AdaptiveIntervalEnabled = adaptiveIntervalEnabled,
             CustomNotes = NormalizeOptional(customNotes, "Individuelle Profilnotiz"),
             UpdatedAtUtc = nowUtc.ToUniversalTime()
         };
@@ -61,7 +64,8 @@ public sealed class PlantProfileOverride
         string? fertilizingGuidanceOverride,
         GrowthPhase growthPhaseOverride,
         string? customNotes,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool adaptiveIntervalEnabled = true)
     {
         Validate(moisturePreferenceOverride, growthPhaseOverride, checkIntervalDaysOverride);
 
@@ -70,6 +74,7 @@ public sealed class PlantProfileOverride
         CheckMethodOverride = NormalizeOptional(checkMethodOverride, "Kontrollmethode");
         FertilizingGuidanceOverride = NormalizeOptional(fertilizingGuidanceOverride, "Düngehinweis");
         GrowthPhaseOverride = growthPhaseOverride;
+        AdaptiveIntervalEnabled = adaptiveIntervalEnabled;
         CustomNotes = NormalizeOptional(customNotes, "Individuelle Profilnotiz");
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }

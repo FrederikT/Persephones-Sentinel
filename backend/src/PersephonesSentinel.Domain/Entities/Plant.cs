@@ -142,7 +142,8 @@ public sealed class Plant
         string? fertilizingGuidanceOverride,
         GrowthPhase growthPhaseOverride,
         string? customNotes,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool adaptiveIntervalEnabled = true)
     {
         var utcNow = nowUtc.ToUniversalTime();
         if (ProfileOverride is null)
@@ -155,7 +156,8 @@ public sealed class Plant
                 fertilizingGuidanceOverride,
                 growthPhaseOverride,
                 customNotes,
-                utcNow);
+                utcNow,
+                adaptiveIntervalEnabled);
         }
         else
         {
@@ -166,7 +168,8 @@ public sealed class Plant
                 fertilizingGuidanceOverride,
                 growthPhaseOverride,
                 customNotes,
-                utcNow);
+                utcNow,
+                adaptiveIntervalEnabled);
         }
 
         UpdatedAtUtc = utcNow;

@@ -33,7 +33,8 @@ public sealed record PlantEvaluationContext(
     DateTimeOffset AsOfUtc,
     ContainerConflictAssessment? ContainerConflict = null,
     ManualCheck? LatestManualCheck = null,
-    ActiveSensorSnapshot? ActiveSensor = null);
+    ActiveSensorSnapshot? ActiveSensor = null,
+    IReadOnlyList<ManualCheck>? RecentManualChecks = null);
 
 public sealed record PlantCareAssessment(
     MoistureStatus MoistureStatus,
@@ -55,7 +56,8 @@ public sealed record PlantCareAssessment(
     double? LatestMoistureRawValue = null,
     string? LatestMoistureUnit = null,
     bool IsSensorCalibrated = false,
-    string? SensorSuitabilityWarning = null);
+    string? SensorSuitabilityWarning = null,
+    AdaptiveIntervalInfo? AdaptiveInterval = null);
 
 public static class PlantCareEvaluator
 {
@@ -197,7 +199,16 @@ public static class PlantCareEvaluator
             sensorSuitability,
             lastWateredAtUtc,
             utcNow);
-        var checkIntervalDays = effectiveProfile.CheckIntervalDays ?? DefaultSensorlessCheckIntervalDays;
+        var baseCheckIntervalDays = effectiveProfile.CheckIntervalDays ?? DefaultSensorlessCheckIntervalDays;
+        var isAdaptiveEnabled = plant.ProfileOverride?.AdaptiveIntervalEnabled ?? true;
+        var checksForAdaptive = context.RecentManualChecks
+            ?? (context.LatestManualCheck is not null ? [context.LatestManualCheck] : Array.Empty<ManualCheck>());
+        var adaptiveInterval = CareTaskEvaluator.EvaluateAdaptiveInterval(
+            baseCheckIntervalDays,
+            isAdaptiveEnabled,
+            checksForAdaptive,
+            activeEvents);
+        var checkIntervalDays = adaptiveInterval.EffectiveIntervalDays;
 
         if (plant.IsArchived)
         {
@@ -221,7 +232,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         // Determine whether a recent manual check is still valid (not superseded by a newer watering or expired).
@@ -286,7 +298,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         if (moistureStatus != MoistureStatus.Unknown)
@@ -323,7 +336,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         // Defensive handling when an active sensor is assigned but cannot provide a reliable moisture status.
@@ -349,7 +363,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         var hasProfileGuidance = effectiveProfile.CheckIntervalDays.HasValue
@@ -381,7 +396,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         if (daysSinceLastWatering >= checkIntervalDays)
@@ -410,7 +426,8 @@ public static class PlantCareEvaluator
                 LatestMoistureRawValue: sensorEval.RawValue,
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
-                SensorSuitabilityWarning: suitabilityWarning);
+                SensorSuitabilityWarning: suitabilityWarning,
+                AdaptiveInterval: adaptiveInterval);
         }
 
         return new PlantCareAssessment(

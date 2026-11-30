@@ -34,7 +34,8 @@ public sealed record UpdatePlantProfileOverrideRequest(
     string? CheckMethodOverride,
     string? FertilizingGuidanceOverride,
     GrowthPhase GrowthPhaseOverride,
-    string? CustomNotes);
+    string? CustomNotes,
+    bool AdaptiveIntervalEnabled = true);
 
 public sealed record RecordWateringRequest(
     DateTimeOffset? OccurredAtUtc,
@@ -75,7 +76,16 @@ public sealed record PlantProfileOverrideDto(
     string? FertilizingGuidanceOverride,
     GrowthPhase GrowthPhaseOverride,
     string? CustomNotes,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    bool AdaptiveIntervalEnabled = true);
+
+public sealed record AdaptiveIntervalInfoDto(
+    int BaseIntervalDays,
+    int EffectiveIntervalDays,
+    bool IsEnabled,
+    bool WasAdjusted,
+    bool BlockedByGuardrail,
+    string? Explanation);
 
 public sealed record EffectiveProfileGuidanceDto(
     MoisturePreference MoisturePreference,
@@ -110,7 +120,8 @@ public sealed record PlantCareAssessmentDto(
     double? LatestMoistureRawValue = null,
     string? LatestMoistureUnit = null,
     bool IsSensorCalibrated = false,
-    string? SensorSuitabilityWarning = null);
+    string? SensorSuitabilityWarning = null,
+    AdaptiveIntervalInfoDto? AdaptiveInterval = null);
 
 public sealed record PlantSummaryDto(
     Guid Id,

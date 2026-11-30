@@ -107,6 +107,46 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>>> GetRecentForTargetsAsync(
+        IReadOnlyCollection<Guid> plantIds,
+        IReadOnlyCollection<Guid> containerIds,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        if (plantIds.Count == 0 && containerIds.Count == 0)
+        {
+            return new Dictionary<Guid, IReadOnlyList<ManualCheck>>();
+        }
+
+        var cutoff = sinceUtc.ToUniversalTime();
+        var items = await _dbContext.ManualChecks
+            .AsNoTracking()
+            .Where(m => m.ObservedAtUtc >= cutoff &&
+                ((m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value)) ||
+                 (m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value))))
+            .OrderByDescending(m => m.ObservedAtUtc)
+            .ThenByDescending(m => m.RecordedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var grouped = new Dictionary<Guid, List<ManualCheck>>();
+        foreach (var check in items)
+        {
+            var key = check.PlantId ?? check.ContainerId!.Value;
+            if (!grouped.TryGetValue(key, out var list))
+            {
+                list = [];
+                grouped[key] = list;
+            }
+
+            if (list.Count < 10)
+            {
+                list.Add(check);
+            }
+        }
+
+        return grouped.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<ManualCheck>)kv.Value);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _dbContext.SaveChangesAsync(cancellationToken);
 }

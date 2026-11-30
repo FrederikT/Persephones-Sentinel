@@ -23,6 +23,9 @@ public sealed class SentinelDbContext : DbContext
     public DbSet<SensorAssignment> SensorAssignments => Set<SensorAssignment>();
     public DbSet<SensorCalibration> SensorCalibrations => Set<SensorCalibration>();
     public DbSet<Measurement> Measurements => Set<Measurement>();
+    public DbSet<CareTaskSnooze> CareTaskSnoozes => Set<CareTaskSnooze>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<NotificationRecord> NotificationRecords => Set<NotificationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -159,6 +162,7 @@ public sealed class SentinelDbContext : DbContext
             entity.Property(o => o.CheckMethodOverride).HasMaxLength(PlantProfileOverride.MaxTextLength);
             entity.Property(o => o.FertilizingGuidanceOverride).HasMaxLength(PlantProfileOverride.MaxTextLength);
             entity.Property(o => o.GrowthPhaseOverride).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(o => o.AdaptiveIntervalEnabled).HasDefaultValue(true).IsRequired();
             entity.Property(o => o.CustomNotes).HasMaxLength(PlantProfileOverride.MaxTextLength);
             entity.Property(o => o.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
 
@@ -335,6 +339,70 @@ public sealed class SentinelDbContext : DbContext
 
             entity.HasIndex(m => new { m.SensorId, m.ObservedAtUtc, m.MetricType }).IsUnique();
             entity.HasIndex(m => new { m.SensorId, m.MetricType, m.ObservedAtUtc });
+        });
+
+        modelBuilder.Entity<CareTaskSnooze>(entity =>
+        {
+            entity.ToTable("CareTaskSnoozes");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).ValueGeneratedNever();
+
+            entity.Property(s => s.Category).HasConversion<string>().HasMaxLength(40).IsRequired();
+            entity.Property(s => s.SnoozedUntilUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(s => s.Reason).HasMaxLength(CareTaskSnooze.MaxReasonLength);
+            entity.Property(s => s.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(s => s.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+
+            entity.HasOne<Plant>()
+                .WithMany()
+                .HasForeignKey(s => s.PlantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(s => new { s.PlantId, s.Category }).IsUnique();
+            entity.HasIndex(s => s.SnoozedUntilUtc);
+        });
+
+        modelBuilder.Entity<NotificationPreference>(entity =>
+        {
+            entity.ToTable("NotificationPreferences");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
+
+            entity.Property(p => p.DailySummaryEnabled).IsRequired();
+            entity.Property(p => p.DailySummaryHourLocal).IsRequired();
+            entity.Property(p => p.TimeZoneId).HasMaxLength(NotificationPreference.MaxTimeZoneIdLength).IsRequired();
+            entity.Property(p => p.CriticalAlertsEnabled).IsRequired();
+            entity.Property(p => p.WebhookEnabled).IsRequired();
+            entity.Property(p => p.WebhookUrl).HasMaxLength(NotificationPreference.MaxWebhookUrlLength);
+            entity.Property(p => p.MinRepeatIntervalHours).IsRequired();
+            entity.Property(p => p.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+        });
+
+        modelBuilder.Entity<NotificationRecord>(entity =>
+        {
+            entity.ToTable("NotificationRecords");
+            entity.HasKey(n => n.Id);
+            entity.Property(n => n.Id).ValueGeneratedNever();
+
+            entity.Property(n => n.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(n => n.Priority).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(n => n.Category).HasConversion<string>().HasMaxLength(40);
+            entity.Property(n => n.DeduplicationKey).HasMaxLength(NotificationRecord.MaxDeduplicationKeyLength).IsRequired();
+            entity.Property(n => n.Title).HasMaxLength(NotificationRecord.MaxTitleLength).IsRequired();
+            entity.Property(n => n.Message).HasMaxLength(NotificationRecord.MaxMessageLength).IsRequired();
+            entity.Property(n => n.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(n => n.IsRead).IsRequired();
+            entity.Property(n => n.ReadAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+            entity.Property(n => n.DeliveredViaWebhook).IsRequired();
+            entity.Property(n => n.DeliveryError).HasMaxLength(NotificationRecord.MaxDeliveryErrorLength);
+
+            entity.HasOne<Plant>()
+                .WithMany()
+                .HasForeignKey(n => n.PlantId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(n => new { n.DeduplicationKey, n.CreatedAtUtc });
+            entity.HasIndex(n => new { n.IsRead, n.CreatedAtUtc });
         });
     }
 }
