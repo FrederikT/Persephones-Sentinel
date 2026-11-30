@@ -48,6 +48,7 @@ public sealed class PlantsController : ControllerBase
     [HttpPost]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PlantDetailDto>> CreatePlant(
         [FromBody] CreatePlantRequest request,
         CancellationToken cancellationToken = default)

@@ -54,6 +54,10 @@ public sealed class Plant
         var normalizedCommon = NormalizeOptional(commonName, MaxNameLength, "Trivialname");
 
         EnsureHasIdentifier(normalizedNickname, normalizedSpecies, normalizedCommon);
+        if (!Enum.IsDefined(substrateType))
+        {
+            throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
 
         var utcNow = nowUtc.ToUniversalTime();
         var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");
@@ -102,6 +106,10 @@ public sealed class Plant
         var normalizedCommon = NormalizeOptional(commonName, MaxNameLength, "Trivialname");
 
         EnsureHasIdentifier(normalizedNickname, normalizedSpecies, normalizedCommon);
+        if (!Enum.IsDefined(substrateType))
+        {
+            throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
 
         var utcNow = nowUtc.ToUniversalTime();
         var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");

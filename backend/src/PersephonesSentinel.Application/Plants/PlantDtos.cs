@@ -70,6 +70,7 @@ public sealed record EffectiveProfileGuidanceDto(
     bool IsCheckIntervalOverridden,
     string? RecommendedCheckMethod,
     string? FertilizingGuidance,
+    string? SeasonalGrowthNotes,
     GrowthPhase GrowthPhase,
     string? ProfileDataSource,
     DateTimeOffset? ProfileSourceUpdatedAtUtc,

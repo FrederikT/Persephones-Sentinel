@@ -54,17 +54,10 @@ public sealed class SpeciesProfile
             throw new DomainValidationException($"Der botanische Name darf maximal {MaxNameLength} Zeichen lang sein.");
         }
 
-        if (recommendedCheckIntervalDays.HasValue && (recommendedCheckIntervalDays.Value < 1 || recommendedCheckIntervalDays.Value > 90))
-        {
-            throw new DomainValidationException("Das empfohlene Kontrollintervall muss zwischen 1 und 90 Tagen liegen oder unbekannt bleiben.");
-        }
+        ValidateEnumsAndInterval(moisturePreference, preferredSubstrateType, recommendedCheckIntervalDays);
 
         var utcNow = nowUtc.ToUniversalTime();
-        var normalizedSource = string.IsNullOrWhiteSpace(dataSource) ? "local-curated" : dataSource.Trim();
-        if (normalizedSource.Length > MaxSourceLength)
-        {
-            throw new DomainValidationException($"Die Datenherkunft darf maximal {MaxSourceLength} Zeichen lang sein.");
-        }
+        var normalizedSource = NormalizeDataSource(dataSource, fallback: "local-curated");
 
         return new SpeciesProfile
         {
@@ -98,10 +91,7 @@ public sealed class SpeciesProfile
         string? uncertaintyNotes,
         DateTimeOffset nowUtc)
     {
-        if (recommendedCheckIntervalDays.HasValue && (recommendedCheckIntervalDays.Value < 1 || recommendedCheckIntervalDays.Value > 90))
-        {
-            throw new DomainValidationException("Das empfohlene Kontrollintervall muss zwischen 1 und 90 Tagen liegen oder unbekannt bleiben.");
-        }
+        ValidateEnumsAndInterval(moisturePreference, preferredSubstrateType, recommendedCheckIntervalDays);
 
         CommonNameDe = NormalizeOptional(commonNameDe, MaxNameLength, "Deutscher Trivialname");
         MoisturePreference = moisturePreference;
@@ -110,10 +100,42 @@ public sealed class SpeciesProfile
         PreferredSubstrateType = preferredSubstrateType;
         FertilizingGuidance = NormalizeOptional(fertilizingGuidance, MaxTextLength, "Düngehinweis");
         SeasonalGrowthNotes = NormalizeOptional(seasonalGrowthNotes, MaxTextLength, "Wachstumsphasen-Hinweis");
-        DataSource = string.IsNullOrWhiteSpace(dataSource) ? DataSource : dataSource.Trim();
+        DataSource = NormalizeDataSource(dataSource, fallback: "external-import");
         SourceUpdatedAtUtc = sourceUpdatedAtUtc?.ToUniversalTime();
         UncertaintyNotes = NormalizeOptional(uncertaintyNotes, MaxTextLength, "Unsicherheitshinweis");
         UpdatedAtUtc = nowUtc.ToUniversalTime();
+    }
+
+    private static void ValidateEnumsAndInterval(
+        MoisturePreference moisturePreference,
+        SubstrateType? preferredSubstrateType,
+        int? recommendedCheckIntervalDays)
+    {
+        if (!Enum.IsDefined(moisturePreference))
+        {
+            throw new DomainValidationException("Ungültige Feuchtigkeitspräferenz.");
+        }
+
+        if (preferredSubstrateType.HasValue && !Enum.IsDefined(preferredSubstrateType.Value))
+        {
+            throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
+
+        if (recommendedCheckIntervalDays.HasValue && (recommendedCheckIntervalDays.Value < 1 || recommendedCheckIntervalDays.Value > 90))
+        {
+            throw new DomainValidationException("Das empfohlene Kontrollintervall muss zwischen 1 und 90 Tagen liegen oder unbekannt bleiben.");
+        }
+    }
+
+    private static string NormalizeDataSource(string? dataSource, string fallback)
+    {
+        var normalized = string.IsNullOrWhiteSpace(dataSource) ? fallback : dataSource.Trim();
+        if (normalized.Length > MaxSourceLength)
+        {
+            throw new DomainValidationException($"Die Datenherkunft darf maximal {MaxSourceLength} Zeichen lang sein.");
+        }
+
+        return normalized;
     }
 
     private static string? NormalizeOptional(string? value, int maxLength, string fieldName)

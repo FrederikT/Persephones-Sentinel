@@ -38,7 +38,7 @@ public sealed class PlantProfileOverride
             throw new DomainValidationException("Eine gültige Pflanzen-ID ist erforderlich.");
         }
 
-        ValidateInterval(checkIntervalDaysOverride);
+        Validate(moisturePreferenceOverride, growthPhaseOverride, checkIntervalDaysOverride);
 
         return new PlantProfileOverride
         {
@@ -63,7 +63,7 @@ public sealed class PlantProfileOverride
         string? customNotes,
         DateTimeOffset nowUtc)
     {
-        ValidateInterval(checkIntervalDaysOverride);
+        Validate(moisturePreferenceOverride, growthPhaseOverride, checkIntervalDaysOverride);
 
         MoisturePreferenceOverride = moisturePreferenceOverride;
         CheckIntervalDaysOverride = checkIntervalDaysOverride;
@@ -74,8 +74,21 @@ public sealed class PlantProfileOverride
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }
 
-    private static void ValidateInterval(int? checkIntervalDays)
+    private static void Validate(
+        MoisturePreference? moisturePreferenceOverride,
+        GrowthPhase growthPhaseOverride,
+        int? checkIntervalDays)
     {
+        if (moisturePreferenceOverride.HasValue && !Enum.IsDefined(moisturePreferenceOverride.Value))
+        {
+            throw new DomainValidationException("Ungültige Feuchtigkeitspräferenz.");
+        }
+
+        if (!Enum.IsDefined(growthPhaseOverride))
+        {
+            throw new DomainValidationException("Ungültige Wachstumsphase.");
+        }
+
         if (checkIntervalDays.HasValue && (checkIntervalDays.Value < 1 || checkIntervalDays.Value > 90))
         {
             throw new DomainValidationException("Das individuelle Kontrollintervall muss zwischen 1 und 90 Tagen liegen.");

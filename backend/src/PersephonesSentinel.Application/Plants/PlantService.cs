@@ -342,6 +342,7 @@ public sealed class PlantService
                 assessment.EffectiveProfile.IsCheckIntervalOverridden,
                 assessment.EffectiveProfile.RecommendedCheckMethod,
                 assessment.EffectiveProfile.FertilizingGuidance,
+                assessment.EffectiveProfile.SeasonalGrowthNotes,
                 assessment.EffectiveProfile.GrowthPhase,
                 assessment.EffectiveProfile.ProfileDataSource,
                 assessment.EffectiveProfile.ProfileSourceUpdatedAtUtc,

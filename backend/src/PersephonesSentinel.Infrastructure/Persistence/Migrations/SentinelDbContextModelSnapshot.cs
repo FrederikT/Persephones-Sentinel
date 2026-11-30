@@ -100,7 +100,7 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.SpeciesProfile", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
-                    b.Property<string>("BotanicalName").IsRequired().HasMaxLength(140).HasColumnType("TEXT");
+                    b.Property<string>("BotanicalName").IsRequired().HasMaxLength(140).HasColumnType("TEXT").UseCollation("NOCASE");
                     b.Property<string>("CommonNameDe").HasMaxLength(140).HasColumnType("TEXT");
                     b.Property<string>("CreatedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<string>("DataSource").IsRequired().HasMaxLength(120).HasColumnType("TEXT");

@@ -35,7 +35,7 @@ public sealed class SentinelDbContext : DbContext
             entity.ToTable("SpeciesProfiles");
             entity.HasKey(s => s.Id);
 
-            entity.Property(s => s.BotanicalName).HasMaxLength(SpeciesProfile.MaxNameLength).IsRequired();
+            entity.Property(s => s.BotanicalName).HasMaxLength(SpeciesProfile.MaxNameLength).UseCollation("NOCASE").IsRequired();
             entity.Property(s => s.CommonNameDe).HasMaxLength(SpeciesProfile.MaxNameLength);
             entity.Property(s => s.MoisturePreference).HasConversion<string>().HasMaxLength(40).IsRequired();
             entity.Property(s => s.RecommendedCheckMethod).HasMaxLength(SpeciesProfile.MaxTextLength);

@@ -68,7 +68,8 @@ public sealed class ContainerRepository : IContainerRepository
     public async Task<IReadOnlyList<PlantContainer>> ListAsync(CancellationToken cancellationToken)
     {
         var containers = await _dbContext.Containers
-            .AsNoTracking()
+            .AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
             .Include(c => c.Plants)
                 .ThenInclude(p => p.SpeciesProfile)
             .Include(c => c.Plants)

@@ -34,6 +34,11 @@ public sealed class PlantContainer
         string? notes,
         DateTimeOffset nowUtc)
     {
+        if (!Enum.IsDefined(substrateType))
+        {
+            throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
+
         var normalizedName = RequireName(name);
         var utcNow = nowUtc.ToUniversalTime();
 
@@ -58,6 +63,11 @@ public sealed class PlantContainer
         string? notes,
         DateTimeOffset nowUtc)
     {
+        if (!Enum.IsDefined(substrateType))
+        {
+            throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
+
         Name = RequireName(name);
         LocationName = NormalizeOptional(locationName, MaxLocationLength, "Standort");
         SubstrateType = substrateType;

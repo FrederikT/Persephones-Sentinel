@@ -6,6 +6,8 @@ namespace PersephonesSentinel.Application.Species;
 
 public sealed class SpeciesProfileService
 {
+    public const int MaxImportBatchSize = 500;
+
     private readonly ISpeciesProfileRepository _repository;
     private readonly IClock _clock;
 
@@ -35,26 +37,44 @@ public sealed class SpeciesProfileService
     }
 
     public async Task<ImportSpeciesProfilesResult> ImportAsync(
-        ImportSpeciesProfilesRequest request,
+        ImportSpeciesProfilesRequest? request,
         CancellationToken cancellationToken)
     {
-        if (request.Profiles is null || request.Profiles.Count == 0)
+        if (request?.Profiles is null || request.Profiles.Count == 0)
         {
             throw new DomainValidationException("Der Import muss mindestens ein Artprofil enthalten.");
+        }
+
+        if (request.Profiles.Count > MaxImportBatchSize)
+        {
+            throw new DomainValidationException(
+                $"Es können maximal {MaxImportBatchSize} Artprofile pro Import verarbeitet werden.");
         }
 
         var nowUtc = _clock.UtcNow;
         var created = 0;
         var updated = 0;
-        var resultProfiles = new List<SpeciesProfileDto>(request.Profiles.Count);
+
+        // Track profiles within this batch case-insensitively to prevent duplicate inserts / UNIQUE violations.
+        var batchByBotanicalName = new Dictionary<string, (SpeciesProfile Entity, bool IsNew)>(
+            StringComparer.OrdinalIgnoreCase);
 
         foreach (var item in request.Profiles)
         {
-            var existing = await _repository.GetByBotanicalNameAsync(item.BotanicalName.Trim(), cancellationToken);
-            if (existing is null)
+            if (item is null || string.IsNullOrWhiteSpace(item.BotanicalName))
             {
-                var profile = SpeciesProfile.Create(
-                    item.BotanicalName,
+                throw new DomainValidationException(
+                    "Jedes zu importierende Artprofil benötigt einen nicht-leeren botanischen Namen.");
+            }
+
+            var normalizedName = item.BotanicalName.Trim();
+            var normalizedSource = string.IsNullOrWhiteSpace(item.DataSource)
+                ? "external-import"
+                : item.DataSource.Trim();
+
+            if (batchByBotanicalName.TryGetValue(normalizedName, out var inBatch))
+            {
+                inBatch.Entity.UpdateFromImport(
                     item.CommonNameDe,
                     item.MoisturePreference,
                     item.RecommendedCheckIntervalDays,
@@ -62,14 +82,33 @@ public sealed class SpeciesProfileService
                     item.PreferredSubstrateType,
                     item.FertilizingGuidance,
                     item.SeasonalGrowthNotes,
-                    item.DataSource ?? "external-import",
+                    normalizedSource,
+                    item.SourceUpdatedAtUtc,
+                    item.UncertaintyNotes,
+                    nowUtc);
+                continue;
+            }
+
+            var existing = await _repository.GetByBotanicalNameAsync(normalizedName, cancellationToken);
+            if (existing is null)
+            {
+                var profile = SpeciesProfile.Create(
+                    normalizedName,
+                    item.CommonNameDe,
+                    item.MoisturePreference,
+                    item.RecommendedCheckIntervalDays,
+                    item.RecommendedCheckMethod,
+                    item.PreferredSubstrateType,
+                    item.FertilizingGuidance,
+                    item.SeasonalGrowthNotes,
+                    normalizedSource,
                     item.SourceUpdatedAtUtc,
                     item.UncertaintyNotes,
                     nowUtc);
 
                 await _repository.AddAsync(profile, cancellationToken);
+                batchByBotanicalName[normalizedName] = (profile, true);
                 created++;
-                resultProfiles.Add(Map(profile));
             }
             else
             {
@@ -81,17 +120,22 @@ public sealed class SpeciesProfileService
                     item.PreferredSubstrateType,
                     item.FertilizingGuidance,
                     item.SeasonalGrowthNotes,
-                    item.DataSource,
+                    normalizedSource,
                     item.SourceUpdatedAtUtc,
                     item.UncertaintyNotes,
                     nowUtc);
 
+                batchByBotanicalName[normalizedName] = (existing, false);
                 updated++;
-                resultProfiles.Add(Map(existing));
             }
         }
 
         await _repository.SaveChangesAsync(cancellationToken);
+
+        var resultProfiles = batchByBotanicalName.Values
+            .Select(entry => Map(entry.Entity))
+            .ToList();
+
         return new ImportSpeciesProfilesResult(created, updated, resultProfiles);
     }
 

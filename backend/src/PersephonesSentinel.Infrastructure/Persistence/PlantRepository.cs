@@ -21,6 +21,7 @@ public sealed class PlantRepository : IPlantRepository
     {
         IQueryable<Plant> query = _dbContext.Plants
             .AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
             .Include(p => p.CareEvents)
             .Include(p => p.SpeciesProfile)
             .Include(p => p.ProfileOverride)
@@ -65,6 +66,7 @@ public sealed class PlantRepository : IPlantRepository
 
     public Task<Plant?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         _dbContext.Plants
+            .AsSplitQuery()
             .Include(p => p.CareEvents)
             .Include(p => p.LocationHistory)
             .Include(p => p.SpeciesProfile)

@@ -10,6 +10,7 @@ public sealed record EffectiveProfileGuidance(
     bool IsCheckIntervalOverridden,
     string? RecommendedCheckMethod,
     string? FertilizingGuidance,
+    string? SeasonalGrowthNotes,
     GrowthPhase GrowthPhase,
     string? ProfileDataSource,
     DateTimeOffset? ProfileSourceUpdatedAtUtc,
@@ -53,17 +54,20 @@ public static class PlantCareEvaluator
 
         var growthPhase = ov?.GrowthPhaseOverride ?? GrowthPhase.Unknown;
 
+        var hasCustomFertilizingOverride = ov?.FertilizingGuidanceOverride is not null;
         var rawFertilizing = ov?.FertilizingGuidanceOverride
             ?? profile?.FertilizingGuidance;
 
         string? fertilizingGuidance = rawFertilizing;
-        if (rawFertilizing is not null && growthPhase == GrowthPhase.Unknown)
+        if (growthPhase == GrowthPhase.Dormant && !hasCustomFertilizingOverride)
+        {
+            fertilizingGuidance = rawFertilizing is null
+                ? "Ruhephase angegeben – Düngung in der Regel pausieren oder stark reduzieren."
+                : $"Ruhephase aktiv – Düngung in der Regel pausieren oder stark reduzieren. (Allgemeiner Arthinweis: {rawFertilizing})";
+        }
+        else if (rawFertilizing is not null && growthPhase == GrowthPhase.Unknown)
         {
             fertilizingGuidance = $"{rawFertilizing} (Hinweis: Aktuelle Wachstumsphase unbekannt – Düngebedarf vorsichtig prüfen.)";
-        }
-        else if (rawFertilizing is null && growthPhase == GrowthPhase.Dormant)
-        {
-            fertilizingGuidance = "Ruhephase angegeben – Düngung in der Regel pausieren oder stark reduzieren.";
         }
 
         return new EffectiveProfileGuidance(
@@ -73,6 +77,7 @@ public static class PlantCareEvaluator
             IsCheckIntervalOverridden: ov?.CheckIntervalDaysOverride.HasValue == true,
             RecommendedCheckMethod: checkMethod,
             FertilizingGuidance: fertilizingGuidance,
+            SeasonalGrowthNotes: profile?.SeasonalGrowthNotes,
             GrowthPhase: growthPhase,
             ProfileDataSource: profile?.DataSource,
             ProfileSourceUpdatedAtUtc: profile?.SourceUpdatedAtUtc,
