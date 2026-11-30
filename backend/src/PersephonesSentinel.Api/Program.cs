@@ -1,0 +1,68 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HttpOverrides;
+using PersephonesSentinel.Api.Middleware;
+using PersephonesSentinel.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>();
+
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+
+builder.Services.AddOpenApi();
+builder.Services.AddSentinelInfrastructure(builder.Configuration);
+
+var allowedOrigins = builder.Configuration
+    .GetSection("Sentinel:Cors:AllowedOrigins")
+    .Get<string[]>() ?? ["http://localhost:4200", "http://localhost:8080"];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("SentinelDefault", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
+var app = builder.Build();
+
+var authMode = app.Configuration["Sentinel:Security:AuthMode"] ?? "LocalTrusted";
+if (string.Equals(authMode, "LocalTrusted", StringComparison.OrdinalIgnoreCase))
+{
+    app.Logger.LogWarning(
+        "Persephone's Sentinel läuft im Modus AuthMode=LocalTrusted (nur für vertrauenswürdiges lokales LAN / Entwicklung).");
+}
+
+var applyMigrations = app.Configuration.GetValue("Sentinel:Database:ApplyMigrationsOnStartup", true);
+await DependencyInjection.InitializeDatabaseAsync(app.Services, applyMigrations);
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseCors("SentinelDefault");
+
+app.MapOpenApi();
+
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "ok",
+    service = "persephones-sentinel-api",
+    utc = DateTimeOffset.UtcNow
+}));
+
+app.MapControllers();
+
+app.Run();
+
+public partial class Program;
