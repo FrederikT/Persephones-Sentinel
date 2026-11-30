@@ -19,21 +19,50 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.CareEvent", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
+                    b.Property<string>("CancellationReason").HasMaxLength(300).HasColumnType("TEXT");
+                    b.Property<string>("CancelledAtUtc").HasMaxLength(40).HasColumnType("TEXT");
+                    b.Property<Guid?>("ContainerId").HasColumnType("TEXT");
+                    b.Property<string>("CustomEventLabel").HasMaxLength(80).HasColumnType("TEXT");
+                    b.Property<string>("DosageText").HasMaxLength(120).HasColumnType("TEXT");
                     b.Property<string>("EventType").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<Guid?>("FertilizerId").HasColumnType("TEXT");
+                    b.Property<bool>("IsCancelled").HasColumnType("INTEGER");
+                    b.Property<string>("NewSubstrateType").HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("TEXT");
                     b.Property<string>("OccurredAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<Guid>("PlantId").HasColumnType("TEXT");
+                    b.Property<int?>("PreFertilizedDurationWeeks").HasColumnType("INTEGER");
                     b.Property<string>("RecordedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
+                    b.Property<bool?>("RepottingPreFertilized").HasColumnType("INTEGER");
+                    b.Property<string>("UpdatedAtUtc").HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<int?>("WaterAmountMl").HasColumnType("INTEGER");
                     b.HasKey("Id");
+                    b.HasIndex("ContainerId");
+                    b.HasIndex("FertilizerId");
                     b.HasIndex("PlantId", "OccurredAtUtc");
                     b.ToTable("CareEvents", (string)null);
                 });
 
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.Fertilizer", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
+                    b.Property<string>("CreatedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
+                    b.Property<string>("DosageGuidance").HasMaxLength(500).HasColumnType("TEXT");
+                    b.Property<int?>("EffectDurationDays").HasColumnType("INTEGER");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("TEXT");
+                    b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("TEXT");
+                    b.Property<string>("NpkRatio").HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("Type").IsRequired().HasMaxLength(32).HasColumnType("TEXT");
+                    b.Property<string>("UpdatedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.HasIndex("Name");
+                    b.ToTable("Fertilizers", (string)null);
+                });
+
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.LocationHistoryEntry", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
                     b.Property<string>("ChangedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<string>("NewLocationName").HasMaxLength(100).HasColumnType("TEXT");
                     b.Property<Guid>("PlantId").HasColumnType("TEXT");
@@ -45,7 +74,7 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.Plant", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
                     b.Property<string>("ArchivedAtUtc").HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<string>("CommonName").HasMaxLength(120).HasColumnType("TEXT");
                     b.Property<Guid?>("ContainerId").HasColumnType("TEXT");
@@ -69,7 +98,7 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantContainer", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
                     b.Property<string>("CreatedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
                     b.Property<string>("LocationName").HasMaxLength(100).HasColumnType("TEXT");
                     b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("TEXT");
@@ -83,7 +112,7 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantProfileOverride", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
                     b.Property<int?>("CheckIntervalDaysOverride").HasColumnType("INTEGER");
                     b.Property<string>("CheckMethodOverride").HasMaxLength(2000).HasColumnType("TEXT");
                     b.Property<string>("CustomNotes").HasMaxLength(2000).HasColumnType("TEXT");
@@ -99,7 +128,7 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.SpeciesProfile", b =>
                 {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("TEXT");
+                    b.Property<Guid>("Id").HasColumnType("TEXT");
                     b.Property<string>("BotanicalName").IsRequired().HasMaxLength(140).HasColumnType("TEXT").UseCollation("NOCASE");
                     b.Property<string>("CommonNameDe").HasMaxLength(140).HasColumnType("TEXT");
                     b.Property<string>("CreatedAtUtc").IsRequired().HasMaxLength(40).HasColumnType("TEXT");
@@ -121,11 +150,16 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.CareEvent", b =>
                 {
+                    b.HasOne("PersephonesSentinel.Domain.Entities.Fertilizer", "Fertilizer")
+                        .WithMany()
+                        .HasForeignKey("FertilizerId")
+                        .OnDelete(DeleteBehavior.SetNull);
                     b.HasOne("PersephonesSentinel.Domain.Entities.Plant", "Plant")
                         .WithMany("CareEvents")
                         .HasForeignKey("PlantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                    b.Navigation("Fertilizer");
                     b.Navigation("Plant");
                 });
 

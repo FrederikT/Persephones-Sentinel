@@ -42,11 +42,23 @@ public sealed record RecordWateringRequest(
 public sealed record CareEventDto(
     Guid Id,
     Guid PlantId,
+    Guid? ContainerId,
     CareEventType EventType,
+    string? CustomEventLabel,
     DateTimeOffset OccurredAtUtc,
     DateTimeOffset RecordedAtUtc,
+    DateTimeOffset? UpdatedAtUtc,
     int? WaterAmountMl,
-    string? Notes);
+    Guid? FertilizerId,
+    string? FertilizerName,
+    string? DosageText,
+    bool? RepottingPreFertilized,
+    int? PreFertilizedDurationWeeks,
+    SubstrateType? NewSubstrateType,
+    string? Notes,
+    bool IsCancelled,
+    DateTimeOffset? CancelledAtUtc,
+    string? CancellationReason);
 
 public sealed record LocationHistoryEntryDto(
     Guid Id,
@@ -84,6 +96,9 @@ public sealed record PlantCareAssessmentDto(
     string RecommendationReason,
     DateTimeOffset? LastWateredAtUtc,
     int? DaysSinceLastWatering,
+    DateTimeOffset? LastFertilizedAtUtc,
+    DateTimeOffset? LastRepottedAtUtc,
+    string? FertilizingStatusNote,
     SensorSuitability SubstrateSensorSuitability,
     EffectiveProfileGuidanceDto EffectiveProfile,
     ContainerConflictDto? ContainerConflict);

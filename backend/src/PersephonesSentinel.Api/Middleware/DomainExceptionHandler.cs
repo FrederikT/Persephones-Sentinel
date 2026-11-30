@@ -28,6 +28,12 @@ public sealed class DomainExceptionHandler : IExceptionHandler
                 StatusCodes.Status404NotFound,
                 "Eintrag nicht gefunden",
                 notFoundEx.Message),
+            BadHttpRequestException badHttpEx => (
+                badHttpEx.StatusCode,
+                badHttpEx.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? "Anfrage zu groß"
+                    : "Ungültige HTTP-Anfrage",
+                badHttpEx.Message),
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Unerwarteter Serverfehler",

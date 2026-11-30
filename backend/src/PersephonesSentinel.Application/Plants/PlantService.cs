@@ -105,7 +105,7 @@ public sealed class PlantService
             ? speciesProfile?.CommonNameDe
             : request.CommonName;
 
-        var historyEntry = plant.Update(
+        plant.Update(
             request.Nickname,
             speciesName,
             commonName,
@@ -116,11 +116,6 @@ public sealed class PlantService
             nowUtc,
             request.SpeciesProfileId,
             request.ContainerId);
-
-        if (historyEntry is not null)
-        {
-            await _repository.AddLocationHistoryAsync(historyEntry, cancellationToken);
-        }
 
         await _repository.SaveChangesAsync(cancellationToken);
 
@@ -135,9 +130,8 @@ public sealed class PlantService
     {
         var plant = await GetRequiredPlantAsync(id, cancellationToken);
         var nowUtc = _clock.UtcNow;
-        var isNew = plant.ProfileOverride is null;
 
-        var profileOverride = plant.SetProfileOverride(
+        plant.SetProfileOverride(
             request.MoisturePreferenceOverride,
             request.CheckIntervalDaysOverride,
             request.CheckMethodOverride,
@@ -145,11 +139,6 @@ public sealed class PlantService
             request.GrowthPhaseOverride,
             request.CustomNotes,
             nowUtc);
-
-        if (isNew)
-        {
-            await _repository.AddProfileOverrideAsync(profileOverride, cancellationToken);
-        }
 
         await _repository.SaveChangesAsync(cancellationToken);
 
@@ -191,7 +180,6 @@ public sealed class PlantService
             request.Notes,
             nowUtc);
 
-        await _repository.AddCareEventAsync(careEvent, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
         return MapCareEvent(careEvent);
@@ -275,7 +263,7 @@ public sealed class PlantService
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
             .ThenByDescending(e => e.RecordedAtUtc)
-            .Select(MapCareEvent)
+            .Select(e => MapCareEvent(e))
             .ToList();
 
         var locationHistory = plant.LocationHistory
@@ -334,6 +322,9 @@ public sealed class PlantService
             assessment.RecommendationReason,
             assessment.LastWateredAtUtc,
             assessment.DaysSinceLastWatering,
+            assessment.LastFertilizedAtUtc,
+            assessment.LastRepottedAtUtc,
+            assessment.FertilizingStatusNote,
             assessment.SubstrateSensorSuitability,
             new EffectiveProfileGuidanceDto(
                 assessment.EffectiveProfile.MoisturePreference,
@@ -354,13 +345,25 @@ public sealed class PlantService
                     assessment.ContainerConflict.ConflictSummary,
                     assessment.ContainerConflict.ConflictingPreferences));
 
-    private static CareEventDto MapCareEvent(CareEvent e) =>
+    public static CareEventDto MapCareEvent(CareEvent e, string? fertilizerNameOverride = null) =>
         new(
             e.Id,
             e.PlantId,
+            e.ContainerId,
             e.EventType,
+            e.CustomEventLabel,
             e.OccurredAtUtc,
             e.RecordedAtUtc,
+            e.UpdatedAtUtc,
             e.WaterAmountMl,
-            e.Notes);
+            e.FertilizerId,
+            fertilizerNameOverride ?? e.Fertilizer?.Name,
+            e.DosageText,
+            e.RepottingPreFertilized,
+            e.PreFertilizedDurationWeeks,
+            e.NewSubstrateType,
+            e.Notes,
+            e.IsCancelled,
+            e.CancelledAtUtc,
+            e.CancellationReason);
 }

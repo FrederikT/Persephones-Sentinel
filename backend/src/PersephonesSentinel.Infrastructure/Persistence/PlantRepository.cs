@@ -23,6 +23,7 @@ public sealed class PlantRepository : IPlantRepository
             .AsNoTrackingWithIdentityResolution()
             .AsSplitQuery()
             .Include(p => p.CareEvents)
+                .ThenInclude(e => e.Fertilizer)
             .Include(p => p.SpeciesProfile)
             .Include(p => p.ProfileOverride)
             .Include(p => p.Container)
@@ -68,6 +69,7 @@ public sealed class PlantRepository : IPlantRepository
         _dbContext.Plants
             .AsSplitQuery()
             .Include(p => p.CareEvents)
+                .ThenInclude(e => e.Fertilizer)
             .Include(p => p.LocationHistory)
             .Include(p => p.SpeciesProfile)
             .Include(p => p.ProfileOverride)
@@ -78,6 +80,22 @@ public sealed class PlantRepository : IPlantRepository
                 .ThenInclude(c => c!.Plants)
                     .ThenInclude(member => member.ProfileOverride)
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Plant>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await _dbContext.Plants
+            .AsSplitQuery()
+            .Include(p => p.CareEvents)
+            .Where(p => ids.Contains(p.Id))
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<string>> ListLocationsAsync(CancellationToken cancellationToken)
     {
@@ -95,15 +113,6 @@ public sealed class PlantRepository : IPlantRepository
 
     public Task AddAsync(Plant plant, CancellationToken cancellationToken) =>
         _dbContext.Plants.AddAsync(plant, cancellationToken).AsTask();
-
-    public Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken) =>
-        _dbContext.CareEvents.AddAsync(careEvent, cancellationToken).AsTask();
-
-    public Task AddLocationHistoryAsync(LocationHistoryEntry entry, CancellationToken cancellationToken) =>
-        _dbContext.LocationHistory.AddAsync(entry, cancellationToken).AsTask();
-
-    public Task AddProfileOverrideAsync(PlantProfileOverride profileOverride, CancellationToken cancellationToken) =>
-        _dbContext.PlantProfileOverrides.AddAsync(profileOverride, cancellationToken).AsTask();
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _dbContext.SaveChangesAsync(cancellationToken);

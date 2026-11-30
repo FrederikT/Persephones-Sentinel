@@ -17,6 +17,7 @@ public sealed class SentinelDbContext : DbContext
     public DbSet<PlantProfileOverride> PlantProfileOverrides => Set<PlantProfileOverride>();
     public DbSet<LocationHistoryEntry> LocationHistory => Set<LocationHistoryEntry>();
     public DbSet<PlantContainer> Containers => Set<PlantContainer>();
+    public DbSet<Fertilizer> Fertilizers => Set<Fertilizer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +35,7 @@ public sealed class SentinelDbContext : DbContext
         {
             entity.ToTable("SpeciesProfiles");
             entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).ValueGeneratedNever();
 
             entity.Property(s => s.BotanicalName).HasMaxLength(SpeciesProfile.MaxNameLength).UseCollation("NOCASE").IsRequired();
             entity.Property(s => s.CommonNameDe).HasMaxLength(SpeciesProfile.MaxNameLength);
@@ -56,6 +58,7 @@ public sealed class SentinelDbContext : DbContext
         {
             entity.ToTable("Containers");
             entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).ValueGeneratedNever();
 
             entity.Property(c => c.Name).HasMaxLength(PlantContainer.MaxNameLength).IsRequired();
             entity.Property(c => c.LocationName).HasMaxLength(PlantContainer.MaxLocationLength);
@@ -74,10 +77,28 @@ public sealed class SentinelDbContext : DbContext
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
         });
 
+        modelBuilder.Entity<Fertilizer>(entity =>
+        {
+            entity.ToTable("Fertilizers");
+            entity.HasKey(f => f.Id);
+            entity.Property(f => f.Id).ValueGeneratedNever();
+
+            entity.Property(f => f.Name).HasMaxLength(Fertilizer.MaxNameLength).IsRequired();
+            entity.Property(f => f.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(f => f.NpkRatio).HasMaxLength(Fertilizer.MaxNpkLength);
+            entity.Property(f => f.DosageGuidance).HasMaxLength(Fertilizer.MaxDosageLength);
+            entity.Property(f => f.Notes).HasMaxLength(Fertilizer.MaxNotesLength);
+            entity.Property(f => f.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(f => f.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+
+            entity.HasIndex(f => f.Name);
+        });
+
         modelBuilder.Entity<Plant>(entity =>
         {
             entity.ToTable("Plants");
             entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
 
             entity.Property(p => p.Nickname).HasMaxLength(Plant.MaxNameLength);
             entity.Property(p => p.SpeciesName).HasMaxLength(Plant.MaxNameLength);
@@ -127,6 +148,7 @@ public sealed class SentinelDbContext : DbContext
         {
             entity.ToTable("PlantProfileOverrides");
             entity.HasKey(o => o.Id);
+            entity.Property(o => o.Id).ValueGeneratedNever();
 
             entity.Property(o => o.MoisturePreferenceOverride).HasConversion<string>().HasMaxLength(40);
             entity.Property(o => o.CheckMethodOverride).HasMaxLength(PlantProfileOverride.MaxTextLength);
@@ -142,6 +164,7 @@ public sealed class SentinelDbContext : DbContext
         {
             entity.ToTable("LocationHistory");
             entity.HasKey(h => h.Id);
+            entity.Property(h => h.Id).ValueGeneratedNever();
 
             entity.Property(h => h.PreviousLocationName).HasMaxLength(Plant.MaxLocationLength);
             entity.Property(h => h.NewLocationName).HasMaxLength(Plant.MaxLocationLength);
@@ -154,14 +177,31 @@ public sealed class SentinelDbContext : DbContext
         {
             entity.ToTable("CareEvents");
             entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
 
             entity.Property(e => e.EventType).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(e => e.CustomEventLabel).HasMaxLength(CareEvent.MaxCustomLabelLength);
             entity.Property(e => e.OccurredAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
             entity.Property(e => e.RecordedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(e => e.UpdatedAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
             entity.Property(e => e.WaterAmountMl);
+            entity.Property(e => e.DosageText).HasMaxLength(CareEvent.MaxDosageTextLength);
+            entity.Property(e => e.RepottingPreFertilized);
+            entity.Property(e => e.PreFertilizedDurationWeeks);
+            entity.Property(e => e.NewSubstrateType).HasConversion<string>().HasMaxLength(40);
             entity.Property(e => e.Notes).HasMaxLength(CareEvent.MaxNotesLength);
+            entity.Property(e => e.IsCancelled).IsRequired();
+            entity.Property(e => e.CancelledAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+            entity.Property(e => e.CancellationReason).HasMaxLength(CareEvent.MaxCancellationReasonLength);
+
+            entity.HasOne(e => e.Fertilizer)
+                .WithMany()
+                .HasForeignKey(e => e.FertilizerId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasIndex(e => new { e.PlantId, e.OccurredAtUtc });
+            entity.HasIndex(e => e.FertilizerId);
+            entity.HasIndex(e => e.ContainerId);
         });
     }
 }

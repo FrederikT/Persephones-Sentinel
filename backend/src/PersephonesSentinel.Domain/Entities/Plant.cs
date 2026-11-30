@@ -199,23 +199,56 @@ public sealed class Plant
         UpdatedAtUtc = utcNow;
     }
 
+    public CareEvent RecordCareEvent(
+        CareEventType eventType,
+        DateTimeOffset? occurredAtUtc,
+        DateTimeOffset nowUtc,
+        int? waterAmountMl = null,
+        Guid? fertilizerId = null,
+        string? dosageText = null,
+        bool? repottingPreFertilized = null,
+        int? preFertilizedDurationWeeks = null,
+        SubstrateType? newSubstrateType = null,
+        string? customEventLabel = null,
+        string? notes = null)
+    {
+        var careEvent = CareEvent.Create(
+            plantId: Id,
+            eventType: eventType,
+            occurredAtUtc: occurredAtUtc ?? nowUtc,
+            recordedAtUtc: nowUtc,
+            waterAmountMl: waterAmountMl,
+            fertilizerId: fertilizerId,
+            dosageText: dosageText,
+            repottingPreFertilized: repottingPreFertilized,
+            preFertilizedDurationWeeks: preFertilizedDurationWeeks,
+            newSubstrateType: newSubstrateType,
+            customEventLabel: customEventLabel,
+            notes: notes,
+            containerId: ContainerId);
+
+        _careEvents.Add(careEvent);
+
+        if (eventType == CareEventType.Repotting && newSubstrateType.HasValue && ContainerId is null)
+        {
+            SubstrateType = newSubstrateType.Value;
+        }
+
+        UpdatedAtUtc = nowUtc.ToUniversalTime();
+        return careEvent;
+    }
+
     public CareEvent RecordWatering(
         DateTimeOffset? occurredAtUtc,
         int? waterAmountMl,
         string? notes,
-        DateTimeOffset nowUtc)
-    {
-        var careEvent = CareEvent.CreateWatering(
-            Id,
-            occurredAtUtc ?? nowUtc,
-            nowUtc,
-            waterAmountMl,
-            notes);
-
-        _careEvents.Add(careEvent);
-        UpdatedAtUtc = nowUtc.ToUniversalTime();
-        return careEvent;
-    }
+        DateTimeOffset nowUtc) =>
+        RecordCareEvent(
+            eventType: CareEventType.Watering,
+            occurredAtUtc: occurredAtUtc,
+            nowUtc: nowUtc,
+            waterAmountMl: waterAmountMl,
+            notes: notes);
 
     public SubstrateType GetEffectiveSubstrateType() =>
         Container is not null ? Container.SubstrateType : SubstrateType;

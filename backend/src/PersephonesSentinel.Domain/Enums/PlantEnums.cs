@@ -70,3 +70,12 @@ public enum GrowthPhase
     ActiveGrowth = 1,
     Dormant = 2
 }
+
+public enum FertilizerType
+{
+    Liquid = 1,
+    SlowRelease = 2,
+    Organic = 3,
+    Foliar = 4,
+    Other = 5
+}

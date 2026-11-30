@@ -29,6 +29,9 @@ public sealed record PlantCareAssessment(
     string RecommendationReason,
     DateTimeOffset? LastWateredAtUtc,
     int? DaysSinceLastWatering,
+    DateTimeOffset? LastFertilizedAtUtc,
+    DateTimeOffset? LastRepottedAtUtc,
+    string? FertilizingStatusNote,
     SensorSuitability SubstrateSensorSuitability,
     EffectiveProfileGuidance EffectiveProfile,
     ContainerConflictAssessment? ContainerConflict);
@@ -36,6 +39,7 @@ public sealed record PlantCareAssessment(
 public static class PlantCareEvaluator
 {
     public const int DefaultSensorlessCheckIntervalDays = 3;
+    public const int DefaultPreFertilizedSubstrateWeeks = 4;
 
     public static EffectiveProfileGuidance ResolveEffectiveProfile(Plant plant)
     {
@@ -129,8 +133,20 @@ public static class PlantCareEvaluator
         var effectiveProfile = ResolveEffectiveProfile(plant);
         var effectiveSubstrate = plant.GetEffectiveSubstrateType();
 
-        var lastWatering = plant.CareEvents
+        var activeEvents = plant.CareEvents.Where(e => !e.IsCancelled).ToList();
+
+        var lastWatering = activeEvents
             .Where(e => e.EventType == CareEventType.Watering)
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .FirstOrDefault();
+
+        var lastFertilizing = activeEvents
+            .Where(e => e.EventType == CareEventType.Fertilizing)
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .FirstOrDefault();
+
+        var lastRepotting = activeEvents
+            .Where(e => e.EventType == CareEventType.Repotting)
             .OrderByDescending(e => e.OccurredAtUtc)
             .FirstOrDefault();
 
@@ -138,6 +154,10 @@ public static class PlantCareEvaluator
         int? daysSinceLastWatering = lastWateredAtUtc.HasValue
             ? Math.Max(0, (int)Math.Floor((utcNow - lastWateredAtUtc.Value).TotalDays))
             : null;
+
+        DateTimeOffset? lastFertilizedAtUtc = lastFertilizing?.OccurredAtUtc;
+        DateTimeOffset? lastRepottedAtUtc = lastRepotting?.OccurredAtUtc;
+        string? fertilizingStatusNote = EvaluateFertilizingStatusNote(lastRepotting, lastFertilizing, utcNow);
 
         var sensorSuitability = GetSubstrateSensorSuitability(effectiveSubstrate);
 
@@ -155,6 +175,9 @@ public static class PlantCareEvaluator
                 RecommendationReason: "Pflanze ist archiviert – es werden keine neuen Pflegeerinnerungen erzeugt.",
                 LastWateredAtUtc: lastWateredAtUtc,
                 DaysSinceLastWatering: daysSinceLastWatering,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: null,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
                 ContainerConflict: containerConflict);
@@ -170,6 +193,9 @@ public static class PlantCareEvaluator
                 RecommendationReason: containerConflict.ConflictSummary!,
                 LastWateredAtUtc: lastWateredAtUtc,
                 DaysSinceLastWatering: daysSinceLastWatering,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
                 ContainerConflict: containerConflict);
@@ -193,6 +219,9 @@ public static class PlantCareEvaluator
                 RecommendationReason: $"Kein aktueller Feuchtigkeitswert und noch kein Gießereignis vorhanden. Bitte Substrat manuell prüfen.{methodHint}",
                 LastWateredAtUtc: null,
                 DaysSinceLastWatering: null,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
                 ContainerConflict: containerConflict);
@@ -212,6 +241,9 @@ public static class PlantCareEvaluator
                 RecommendationReason: $"Letztes Gießen vor {daysSinceLastWatering} Tagen ohne aktuellen Feuchtigkeitswert. Bitte Substrat vor dem Gießen prüfen{methodHint}.",
                 LastWateredAtUtc: lastWateredAtUtc,
                 DaysSinceLastWatering: daysSinceLastWatering,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
                 ContainerConflict: containerConflict);
@@ -225,9 +257,43 @@ public static class PlantCareEvaluator
             RecommendationReason: "Kürzlich gegossen; kein aktueller Sensorwert vorhanden.",
             LastWateredAtUtc: lastWateredAtUtc,
             DaysSinceLastWatering: daysSinceLastWatering,
+            LastFertilizedAtUtc: lastFertilizedAtUtc,
+            LastRepottedAtUtc: lastRepottedAtUtc,
+            FertilizingStatusNote: fertilizingStatusNote,
             SubstrateSensorSuitability: sensorSuitability,
             EffectiveProfile: effectiveProfile,
             ContainerConflict: containerConflict);
+    }
+
+    private static string? EvaluateFertilizingStatusNote(
+        CareEvent? lastRepotting,
+        CareEvent? lastFertilizing,
+        DateTimeOffset utcNow)
+    {
+        if (lastRepotting is { RepottingPreFertilized: true })
+        {
+            var durationWeeks = lastRepotting.PreFertilizedDurationWeeks ?? DefaultPreFertilizedSubstrateWeeks;
+            var daysSinceRepotting = Math.Max(0, (int)Math.Floor((utcNow - lastRepotting.OccurredAtUtc).TotalDays));
+            if (daysSinceRepotting < durationWeeks * 7)
+            {
+                var durationLabel = lastRepotting.PreFertilizedDurationWeeks.HasValue
+                    ? $"{durationWeeks} Wochen"
+                    : $"ca. {durationWeeks} Wochen (geschätzter Schutzbereich, genaue Substratdauer unbekannt)";
+                return $"Kürzlich in vorgedüngtes Substrat umgetopft ({durationLabel}): Düngung vorerst pausieren bzw. vorsichtig prüfen.";
+            }
+        }
+
+        if (lastFertilizing?.Fertilizer?.EffectDurationDays is int effectDays)
+        {
+            var daysSinceFertilizing = Math.Max(0, (int)Math.Floor((utcNow - lastFertilizing.OccurredAtUtc).TotalDays));
+            if (daysSinceFertilizing < effectDays)
+            {
+                var remainingDays = effectDays - daysSinceFertilizing;
+                return $"Aktive Düngerwirkung ({lastFertilizing.Fertilizer.Name}): noch ca. {remainingDays} Tage Wirkungsdauer verbleibend.";
+            }
+        }
+
+        return null;
     }
 
     public static SensorSuitability GetSubstrateSensorSuitability(SubstrateType substrateType) =>

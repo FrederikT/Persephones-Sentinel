@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Care;
 using PersephonesSentinel.Application.Containers;
+using PersephonesSentinel.Application.Fertilizers;
 using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Infrastructure.Persistence;
@@ -30,9 +32,13 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<ISpeciesProfileRepository, SpeciesProfileRepository>();
         services.AddScoped<IContainerRepository, ContainerRepository>();
+        services.AddScoped<IFertilizerRepository, FertilizerRepository>();
+        services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<PlantService>();
         services.AddScoped<SpeciesProfileService>();
         services.AddScoped<ContainerService>();
+        services.AddScoped<FertilizerService>();
+        services.AddScoped<CareEventService>();
 
         return services;
     }
