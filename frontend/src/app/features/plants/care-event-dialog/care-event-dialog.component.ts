@@ -57,7 +57,7 @@ function toLocalDateTimeInputValue(date: Date): string {
         @if (!isEdit) {
           <mat-form-field appearance="outline">
             <mat-label>Ereignistyp</mat-label>
-            <mat-select formControlName="eventType">
+            <mat-select formControlName="eventType" (selectionChange)="onEventTypeChange()">
               <mat-option value="Watering">Gießen</mat-option>
               <mat-option value="Fertilizing">Düngen</mat-option>
               <mat-option value="Repotting">Umtopfen</mat-option>
@@ -76,6 +76,9 @@ function toLocalDateTimeInputValue(date: Date): string {
           <mat-form-field appearance="outline">
             <mat-label>Gießmenge in ml (optional)</mat-label>
             <input matInput type="number" step="1" min="1" max="50000" formControlName="waterAmountMl" placeholder="z. B. 250" />
+            @if (form.controls.waterAmountMl.touched && form.controls.waterAmountMl.invalid) {
+              <mat-error>Bitte eine ganze Zahl zwischen 1 und 50.000 ml eingeben.</mat-error>
+            }
           </mat-form-field>
         }
 
@@ -107,7 +110,7 @@ function toLocalDateTimeInputValue(date: Date): string {
             </mat-select>
           </mat-form-field>
 
-          <mat-checkbox formControlName="repottingPreFertilized">
+          <mat-checkbox formControlName="repottingPreFertilized" (change)="onPreFertilizedToggle($event.checked)">
             Neues Substrat ist vorgedüngt
           </mat-checkbox>
 
@@ -115,6 +118,9 @@ function toLocalDateTimeInputValue(date: Date): string {
             <mat-form-field appearance="outline">
               <mat-label>Vordüngungsdauer in Wochen (optional, 1–52)</mat-label>
               <input matInput type="number" step="1" min="1" max="52" formControlName="preFertilizedDurationWeeks" placeholder="z. B. 4 oder 6" />
+              @if (form.controls.preFertilizedDurationWeeks.touched && form.controls.preFertilizedDurationWeeks.invalid) {
+                <mat-error>Bitte eine ganze Zahl zwischen 1 und 52 Wochen eingeben.</mat-error>
+              }
             </mat-form-field>
           }
         }
@@ -173,14 +179,14 @@ export class CareEventDialogComponent implements OnInit {
     ],
     waterAmountMl: [
       this.data.event?.waterAmountMl ?? (null as number | null),
-      [Validators.min(1), Validators.max(50000)]
+      [Validators.min(1), Validators.max(50000), Validators.pattern(/^\d+$/)]
     ],
     fertilizerId: [this.data.event?.fertilizerId ?? (null as string | null)],
     dosageText: [this.data.event?.dosageText ?? ''],
     repottingPreFertilized: [Boolean(this.data.event?.repottingPreFertilized)],
     preFertilizedDurationWeeks: [
       this.data.event?.preFertilizedDurationWeeks ?? (null as number | null),
-      [Validators.min(1), Validators.max(52)]
+      [Validators.min(1), Validators.max(52), Validators.pattern(/^\d+$/)]
     ],
     newSubstrateType: [this.data.event?.newSubstrateType ?? (null as SubstrateType | null)],
     customEventLabel: [this.data.event?.customEventLabel ?? ''],
@@ -200,6 +206,22 @@ export class CareEventDialogComponent implements OnInit {
     });
   }
 
+  onEventTypeChange(): void {
+    this.form.controls.waterAmountMl.reset(null);
+    this.form.controls.fertilizerId.reset(null);
+    this.form.controls.dosageText.reset('');
+    this.form.controls.repottingPreFertilized.reset(false);
+    this.form.controls.preFertilizedDurationWeeks.reset(null);
+    this.form.controls.newSubstrateType.reset(null);
+    this.form.controls.customEventLabel.reset('');
+  }
+
+  onPreFertilizedToggle(checked: boolean): void {
+    if (!checked) {
+      this.form.controls.preFertilizedDurationWeeks.reset(null);
+    }
+  }
+
   submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -207,7 +229,13 @@ export class CareEventDialogComponent implements OnInit {
     }
 
     const raw = this.form.getRawValue();
-    const occurredAtUtc = new Date(raw.occurredAtLocal!).toISOString();
+    const parsedDate = new Date(raw.occurredAtLocal ?? '');
+    if (Number.isNaN(parsedDate.getTime())) {
+      this.form.controls.occurredAtLocal.setErrors({ invalidDate: true });
+      return;
+    }
+
+    const occurredAtUtc = parsedDate.toISOString();
     const waterAmountMl = this.parseOptionalInt(raw.waterAmountMl);
     const preFertWeeks = this.parseOptionalInt(raw.preFertilizedDurationWeeks);
 

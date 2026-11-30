@@ -49,7 +49,6 @@ interface BulkPlantRow {
           <mat-select [ngModel]="eventType()" (ngModelChange)="eventType.set($event)">
             <mat-option value="Watering">Gießen</mat-option>
             <mat-option value="Fertilizing">Düngen</mat-option>
-            <mat-option value="ManualCheck">Manuelle Kontrolle</mat-option>
           </mat-select>
         </mat-form-field>
 
@@ -108,11 +107,21 @@ interface BulkPlantRow {
           </li>
         }
       </ul>
+      @if (hasInvalidWaterAmounts()) {
+        <p class="ps-bulk-error" role="alert">
+          Bitte nur ganze Zahlen zwischen 1 und 50.000 ml angeben (oder Feld leer lassen).
+        </p>
+      }
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
       <button mat-button type="button" mat-dialog-close>Abbrechen</button>
-      <button mat-flat-button color="primary" type="button" (click)="confirm()">
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        [disabled]="hasInvalidWaterAmounts()"
+        (click)="confirm()">
         Für {{ rows.length }} Pflanzen speichern
       </button>
     </mat-dialog-actions>
@@ -178,6 +187,12 @@ interface BulkPlantRow {
     .ps-compact-field {
       width: 100%;
     }
+
+    .ps-bulk-error {
+      margin: 0.75rem 0 0;
+      font-size: 0.85rem;
+      color: var(--ps-danger-fg);
+    }
   `]
 })
 export class BulkCareDialogComponent implements OnInit {
@@ -207,7 +222,25 @@ export class BulkCareDialogComponent implements OnInit {
     });
   }
 
+  hasInvalidWaterAmounts(): boolean {
+    if (this.eventType() !== 'Watering') {
+      return false;
+    }
+
+    return this.rows.some((row) => {
+      if (row.waterAmountMl === null || row.waterAmountMl === undefined || String(row.waterAmountMl) === '') {
+        return false;
+      }
+      const num = Number(row.waterAmountMl);
+      return !Number.isInteger(num) || num < 1 || num > 50000;
+    });
+  }
+
   confirm(): void {
+    if (this.hasInvalidWaterAmounts()) {
+      return;
+    }
+
     const type = this.eventType();
     this.dialogRef.close({
       eventType: type,

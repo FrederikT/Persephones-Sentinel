@@ -8,18 +8,15 @@
 
 ## Wesentliche Features (aktueller Stand & V1.0-Scope)
 
-### Bereits in Slice 1 verfügbar
-- **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001`, `PS-PL-002`, `PS-PL-004`, `PS-PL-005`, `PS-PL-007`, `PS-PL-009`).
-- **Spitzname & Art getrennt:** Individuelle Spitznamen (z. B. „Alfons“) werden klar getrennt von Art-/Pflanzennamen (z. B. „Monstera deliciosa“) dargestellt.
-- **Raumfilter & Suche:** Schnelles Filtern nach Raum/Standort, Suche nach Name/Spitzname/Art sowie Umschalten auf archivierte Pflanzen (`PS-UI-006`).
-- **Manuelles Gießprotokoll:** Schnellaktion „Jetzt gegossen“ sowie detailliertes Gießen mit optionaler Wassermenge (ml), rückwirkendem Zeitstempel und Notizen (`PS-CA-001`, `PS-CA-002`, `PS-CA-008`).
+### Bereits in Meilenstein 1–3 verfügbar
+- **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001` bis `PS-PL-011`).
+- **Lokale Artprofile & JSON-Import:** Kuratierte Zimmerpflanzen-Bibliothek mit Suche nach deutschem Trivialnamen oder botanischem Namen, Datenherkunft/Unsicherheitshinweisen, JSON-Import und geschützten pflanzenspezifischen Überschreibungen (`PS-PF-001` bis `PS-PF-009`).
+- **Standorthistorie & gemeinsame Gefäße:** Automatische Historisierung von Standortwechseln sowie optionale gemeinsame Pflanzgefäße mit automatischer Konflikterkennung bei widersprüchlichen Feuchtigkeitsansprüchen (`PS-PL-006`, `PS-PL-008`, `PS-PL-010`, `PS-PL-011`).
+- **Düngerbibliothek, Pflegeprotokoll & Sammelaktionen:** Wiederverwendbare Düngerbibliothek (Flüssig-/Langzeitdünger, optional NPK & Wirkungsdauer), Gießen, Düngen, Umtopfen (inkl. vorgedüngtem Substrat), Rückschnitt, freie Notizen, rückwirkende Korrektur, nicht-destruktives Storno sowie atomare Sammelaktionen mit Vorschau und individuellen Abweichungen (`PS-CA-001` bis `PS-CA-013`).
 - **Defensive Zustandsbewertung im Backend:** Sensorlose Pflanzen ohne aktuelle Kontrolle zeigen explizit den Status „Unbekannt“ und die Empfehlung „Feuchtigkeit prüfen“ statt erfundener Feuchte-Prozentwerte (`PS-SE-001`, `PS-SE-010`, `PS-UI-008`).
-- **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
-- **OpenAPI & SQLite-Migrationen:** Dokumentierte REST-API (`/openapi/v1.json`) und versionierte EF-Core-Migrationen.
+- **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material mit lokal gebündelten Icons, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
 
 ### Geplante V1.0-Meilensteine (Roadmap)
-- Lokale Pflanzenprofil-Bibliothek, individuelle Profilüberschreibungen, Standorthistorie & gemeinsame Gefäße inkl. Konflikterkennung (Meilenstein 2)
-- Düngerbibliothek, Umtopfen/Rückschnitt & Sammelaktionen (Meilenstein 3)
 - Manuelle Feuchtigkeitskontrollen & optionale Sensorverwaltung inkl. Kalibrierung und Ingest-Adapter (Meilenstein 4)
 - Serverseitige Empfehlungs-/Lernlogik, Aufgaben-Wiedervorlage & Benachrichtigungen (Meilenstein 5)
 - Chronologische Fotogalerie, Originalerhalt, Vorschaubilder & Zwei-Bilder-Vergleich (Meilenstein 6)

@@ -88,7 +88,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <section class="ps-bulk-bar ps-card" aria-label="Sammelaktion">
         <span><strong>{{ selectedCount() }}</strong> Pflanzen ausgewählt</span>
         <div class="ps-bulk-bar__actions">
-          <button mat-flat-button color="primary" type="button" [disabled]="bulkSubmitting()" (click)="openBulkDialog()">
+          <button mat-flat-button color="primary" type="button" [disabled]="bulkSubmitting() || loading()" (click)="openBulkDialog()">
             <mat-icon>checklist</mat-icon>
             {{ bulkSubmitting() ? 'Speichert…' : 'Sammelaktion starten' }}
           </button>

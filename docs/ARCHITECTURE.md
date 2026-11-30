@@ -53,20 +53,20 @@ Persephone's Sentinel ist eine eigenständige, selbst gehostete Pflanzenpflege-W
 Die Abhängigkeiten zeigen strikt nach innen:
 
 1. **`PersephonesSentinel.Domain`**
-   - Enthält fachliche Entitäten (`Plant`, `CareEvent`, später `SpeciesProfile`, `Container`, `Sensor`, `Measurement`, `PlantPhoto`, `CareTask`), Enums/Value Objects und reine Domänenregeln (z. B. Ableitung des Feuchtigkeits- und Pflegezustands, Konflikterkennung, Schutzgrenzen).
+   - Enthält fachliche Entitäten (`Plant`, `SpeciesProfile`, `PlantProfileOverride`, `LocationHistoryEntry`, `PlantContainer`, `Fertilizer`, `CareEvent`; ab M4/M6 zusätzlich `ManualCheck`, `Sensor`, `Measurement`, `PlantPhoto`, `CareTask`), Enums/Value Objects und reine Domänenregeln (`PlantCareEvaluator`: Feuchtigkeits-/Pflegezustand, Gefäßkonflikterkennung, Vordüngungs-/Wirkungsdauer-Hinweise).
    - **Keine** Abhängigkeiten zu EF Core, ASP.NET Core, HTTP oder Dateisystem.
    - Zeitstempel werden konsequent als `DateTimeOffset` in **UTC** gespeichert; die lokale Darstellung erfolgt im Frontend.
 
 2. **`PersephonesSentinel.Application`**
-   - Enthält Use-Case-Services (z. B. `PlantService`, `CareEventService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und externe Adapter (`ISensorIngestionAdapter`, `INotificationChannel`).
+   - Enthält Use-Case-Services (`PlantService`, `SpeciesProfileService`, `ContainerService`, `FertilizerService`, `CareEventService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und spätere externe Adapter.
    - Trennt API-DTOs ausdrücklich von Persistenzmodellen.
 
 3. **`PersephonesSentinel.Infrastructure`**
-   - Implementiert `SentinelDbContext` (EF Core + SQLite mit aktivierten Foreign Keys und WAL-Modus), versionierte Migrationen, Dateispeicher für Fotos/Backups sowie konkrete Adapter.
+   - Implementiert `SentinelDbContext` (EF Core + SQLite mit aktivierten Foreign Keys, WAL-Modus und `ValueGeneratedNever()` für domänengenerierte GUIDs), versionierte Migrationen, Repositories mit `.AsSplitQuery()` sowie den lokalen Beispielkatalog (`LocalSpeciesSeedCatalog`).
    - Datenbankmigrationen werden beim Start kontrolliert angewendet (`MigrateAsync`), konfigurierbar über Umgebungsvariablen.
 
 4. **`PersephonesSentinel.Api`**
-   - Schlanke REST-Controller unter `/api/v1/...`, OpenAPI-Dokumentation (`/openapi/v1.json`), zentrales Exception-Handling via RFC 7807 `ProblemDetails`, Health-Endpoint (`/health`), CORS- und Authentifizierungskonfiguration.
+   - Schlanke REST-Controller unter `/api/v1/...` (`PlantsController`, `SpeciesProfilesController`, `ContainersController`, `FertilizersController`, `CareEventsController`), OpenAPI-Dokumentation (Development / Opt-in), zentrales Exception-Handling via RFC 7807 `ProblemDetails`, Health-Endpoint (`/health`), CORS-, Request-Size-Limit- und Fail-Closed-`AuthMode`-Konfiguration.
    - Keine direkte Datenbank- oder Domänenlogik in Controllern.
 
 5. **`frontend/` (Angular PWA)**
