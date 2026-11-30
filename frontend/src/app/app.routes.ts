@@ -32,6 +32,12 @@ export const routes: Routes = [
     title: "Düngerbibliothek – Persephone's Sentinel"
   },
   {
+    path: 'sensors',
+    loadComponent: () =>
+      import('./features/sensors/sensor-list.component').then((m) => m.SensorListComponent),
+    title: "Optionale Sensoren – Persephone's Sentinel"
+  },
+  {
     path: '**',
     redirectTo: ''
   }

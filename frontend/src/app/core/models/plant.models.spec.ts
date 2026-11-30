@@ -4,8 +4,11 @@ import {
   formatCareEventTypeLabel,
   formatFertilizerTypeLabel,
   formatGrowthPhaseLabel,
+  formatMoistureDataSourceLabel,
   formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
+  formatSensorFreshnessLabel,
+  formatSensorKindLabel,
   formatSensorSuitabilityLabel,
   formatSubstrateLabel
 } from './plant.models';
@@ -35,5 +38,13 @@ describe('plant.models formatting helpers', () => {
     expect(formatCareEventTypeLabel('Repotting')).toBe('Umtopfen');
     expect(formatCareEventTypeLabel('Note', 'Blätter abgeduscht')).toBe('Blätter abgeduscht');
     expect(formatFertilizerTypeLabel('SlowRelease')).toBe('Langzeitdünger');
+  });
+
+  it('maps sensor freshness, kind, and moisture data source labels cleanly', () => {
+    expect(formatSensorFreshnessLabel('Current')).toBe('Aktuell');
+    expect(formatSensorFreshnessLabel('Stale')).toBe('Veraltet');
+    expect(formatSensorFreshnessLabel('Unreachable')).toBe('Nicht erreichbar');
+    expect(formatSensorKindLabel('CapacitiveSoilMoisture')).toContain('Kapazitiver');
+    expect(formatMoistureDataSourceLabel('ManualCheck')).toBe('Manuelle Kontrolle');
   });
 });

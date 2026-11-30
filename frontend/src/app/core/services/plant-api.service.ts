@@ -2,17 +2,25 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AssignSensorRequest,
   BulkCareEventsRequest,
   BulkCareEventsResult,
   CareEvent,
   CreateCareEventRequest,
+  CreateSensorCalibrationRequest,
+  CreateSensorRequest,
   Fertilizer,
   ImportSpeciesProfileItem,
   ImportSpeciesProfilesResult,
+  ManualCheck,
   PlantContainer,
   PlantDetail,
   PlantSummary,
+  RecordManualCheckRequest,
   RecordWateringRequest,
+  SensorDetail,
+  SensorMeasurement,
+  SensorSummary,
   SpeciesProfile,
   UpdateCareEventRequest,
   UpdatePlantProfileOverrideRequest,
@@ -153,5 +161,54 @@ export class PlantApiService {
 
   recordBulkCareEvents(request: BulkCareEventsRequest): Observable<BulkCareEventsResult> {
     return this.http.post<BulkCareEventsResult>('/api/v1/care-events/bulk', request);
+  }
+
+  recordManualCheck(request: RecordManualCheckRequest): Observable<ManualCheck> {
+    return this.http.post<ManualCheck>('/api/v1/manual-checks', request);
+  }
+
+  listSensors(includeInactive = true): Observable<SensorSummary[]> {
+    const params = new HttpParams().set('includeInactive', String(includeInactive));
+    return this.http.get<SensorSummary[]>('/api/v1/sensors', { params });
+  }
+
+  getSensor(id: string): Observable<SensorDetail> {
+    return this.http.get<SensorDetail>(`/api/v1/sensors/${encodeURIComponent(id)}`);
+  }
+
+  createSensor(request: CreateSensorRequest): Observable<SensorDetail> {
+    return this.http.post<SensorDetail>('/api/v1/sensors', request);
+  }
+
+  assignSensor(sensorId: string, request: AssignSensorRequest): Observable<SensorDetail> {
+    return this.http.post<SensorDetail>(
+      `/api/v1/sensors/${encodeURIComponent(sensorId)}/assignments`,
+      request
+    );
+  }
+
+  unassignSensor(sensorId: string): Observable<SensorDetail> {
+    return this.http.post<SensorDetail>(
+      `/api/v1/sensors/${encodeURIComponent(sensorId)}/unassign`,
+      {}
+    );
+  }
+
+  addSensorCalibration(
+    sensorId: string,
+    request: CreateSensorCalibrationRequest
+  ): Observable<SensorDetail> {
+    return this.http.post<SensorDetail>(
+      `/api/v1/sensors/${encodeURIComponent(sensorId)}/calibrations`,
+      request
+    );
+  }
+
+  getSensorMeasurements(sensorId: string, limit = 50): Observable<SensorMeasurement[]> {
+    const params = new HttpParams().set('limit', String(limit));
+    return this.http.get<SensorMeasurement[]>(
+      `/api/v1/sensors/${encodeURIComponent(sensorId)}/measurements`,
+      { params }
+    );
   }
 }

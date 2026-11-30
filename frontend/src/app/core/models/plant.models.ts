@@ -41,6 +41,127 @@ export type GrowthPhase = 'Unknown' | 'ActiveGrowth' | 'Dormant';
 
 export type FertilizerType = 'Liquid' | 'SlowRelease' | 'Organic' | 'Foliar' | 'Other';
 
+export type SensorKind =
+  | 'Unknown'
+  | 'CapacitiveSoilMoisture'
+  | 'ResistiveSoilMoisture'
+  | 'MultiSensor'
+  | 'Other';
+
+export type SensorAvailability = 'Unknown' | 'Online' | 'Offline';
+
+export type SensorFreshness = 'NoData' | 'Current' | 'Stale' | 'Unreachable';
+
+export type MeasurementValueKind = 'Raw' | 'Calibrated' | 'Physical';
+
+export type MeasurementQuality = 'Valid' | 'Suspect' | 'OutOfRange';
+
+export interface ManualCheck {
+  id: string;
+  plantId: string | null;
+  containerId: string | null;
+  observedAtUtc: string;
+  recordedAtUtc: string;
+  checkMethod: string | null;
+  moistureStatus: MoistureStatus;
+  notes: string | null;
+}
+
+export interface RecordManualCheckRequest {
+  plantId: string | null;
+  containerId: string | null;
+  moistureStatus: MoistureStatus;
+  observedAtUtc: string | null;
+  checkMethod: string | null;
+  notes: string | null;
+}
+
+export interface SensorAssignment {
+  id: string;
+  sensorId: string;
+  plantId: string | null;
+  containerId: string | null;
+  assignedFromUtc: string;
+  assignedUntilUtc: string | null;
+  isActive: boolean;
+  notes: string | null;
+}
+
+export interface SensorCalibration {
+  id: string;
+  sensorId: string;
+  substrateType: SubstrateType;
+  validFromUtc: string;
+  validUntilUtc: string | null;
+  dryRawValue: number;
+  wetRawValue: number;
+  invertedScale: boolean;
+  isActive: boolean;
+  notes: string | null;
+  createdAtUtc: string;
+}
+
+export interface SensorMeasurement {
+  id: string;
+  sensorId: string;
+  observedAtUtc: string;
+  receivedAtUtc: string;
+  metricType: string;
+  rawValue: number;
+  unit: string;
+  valueKind: MeasurementValueKind;
+  quality: MeasurementQuality;
+  externalReadingId: string | null;
+}
+
+export interface SensorSummary {
+  id: string;
+  sourceSystem: string;
+  externalDeviceId: string;
+  displayName: string;
+  sensorKind: SensorKind;
+  staleAfterMinutes: number;
+  availability: SensorAvailability;
+  freshness: SensorFreshness;
+  lastSeenAtUtc: string | null;
+  isActive: boolean;
+  activeAssignment: SensorAssignment | null;
+  activeCalibration: SensorCalibration | null;
+  latestMoistureMeasurement: SensorMeasurement | null;
+  latestBatteryMeasurement: SensorMeasurement | null;
+}
+
+export interface SensorDetail extends SensorSummary {
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  assignments: SensorAssignment[];
+  calibrations: SensorCalibration[];
+  recentMeasurements: SensorMeasurement[];
+}
+
+export interface CreateSensorRequest {
+  sourceSystem: string;
+  externalDeviceId: string;
+  displayName: string;
+  sensorKind: SensorKind;
+  staleAfterMinutes: number | null;
+}
+
+export interface AssignSensorRequest {
+  plantId: string | null;
+  containerId: string | null;
+  assignedFromUtc: string | null;
+  notes: string | null;
+}
+
+export interface CreateSensorCalibrationRequest {
+  substrateType: SubstrateType;
+  dryRawValue: number;
+  wetRawValue: number;
+  validFromUtc: string | null;
+  notes: string | null;
+}
+
 export interface Fertilizer {
   id: string;
   name: string;
@@ -233,6 +354,13 @@ export interface PlantCareAssessment {
   substrateSensorSuitability: SensorSuitability;
   effectiveProfile: EffectiveProfileGuidance;
   containerConflict: ContainerConflict | null;
+  sensorFreshness: SensorFreshness;
+  moistureObservedAtUtc: string | null;
+  sensorDisplayName: string | null;
+  latestMoistureRawValue: number | null;
+  latestMoistureUnit: string | null;
+  isSensorCalibrated: boolean;
+  sensorSuitabilityWarning: string | null;
 }
 
 export interface CareEvent {
@@ -285,6 +413,8 @@ export interface PlantDetail extends PlantSummary {
   profileOverride: PlantProfileOverride | null;
   locationHistory: LocationHistoryEntry[];
   careEvents: CareEvent[];
+  manualChecks: ManualCheck[];
+  activeSensor: SensorSummary | null;
 }
 
 export interface UpsertPlantRequest {
@@ -420,5 +550,49 @@ export function formatSensorSuitabilityLabel(suitability: SensorSuitability): st
       return 'Gewöhnlicher Bodenfeuchtesensor nicht empfohlen – manuelle Kontrolle bevorzugen';
     default:
       return 'Sensoreignung unbekannt';
+  }
+}
+
+export const MANUAL_MOISTURE_STATUS_OPTIONS: ReadonlyArray<{ value: MoistureStatus; label: string }> = [
+  { value: 'Dry', label: 'Trocken' },
+  { value: 'SlightlyMoist', label: 'Leicht feucht' },
+  { value: 'Optimal', label: 'Optimal' },
+  { value: 'Moist', label: 'Feucht' },
+  { value: 'TooWet', label: 'Zu nass' }
+];
+
+export const SENSOR_KIND_OPTIONS: ReadonlyArray<{ value: SensorKind; label: string }> = [
+  { value: 'CapacitiveSoilMoisture', label: 'Kapazitiver Bodenfeuchtesensor' },
+  { value: 'ResistiveSoilMoisture', label: 'Resistiver Bodenfeuchtesensor' },
+  { value: 'MultiSensor', label: 'Kombisensor (z. B. Feuchte + Licht/Temp)' },
+  { value: 'Other', label: 'Sonstiger Sensor' },
+  { value: 'Unknown', label: 'Unbekannt' }
+];
+
+export function formatSensorKindLabel(kind: SensorKind): string {
+  return SENSOR_KIND_OPTIONS.find((o) => o.value === kind)?.label ?? 'Unbekannt';
+}
+
+export function formatSensorFreshnessLabel(freshness: SensorFreshness): string {
+  switch (freshness) {
+    case 'Current':
+      return 'Aktuell';
+    case 'Stale':
+      return 'Veraltet';
+    case 'Unreachable':
+      return 'Nicht erreichbar';
+    default:
+      return 'Keine Sensordaten';
+  }
+}
+
+export function formatMoistureDataSourceLabel(source: MoistureDataSource): string {
+  switch (source) {
+    case 'ManualCheck':
+      return 'Manuelle Kontrolle';
+    case 'Sensor':
+      return 'Bodenfeuchtesensor';
+    default:
+      return 'Keine aktuelle Messung';
   }
 }

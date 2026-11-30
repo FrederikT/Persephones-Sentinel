@@ -1,0 +1,597 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import {
+  PlantContainer,
+  PlantSummary,
+  SENSOR_KIND_OPTIONS,
+  SUBSTRATE_OPTIONS,
+  SensorDetail,
+  SensorKind,
+  SensorSummary,
+  SubstrateType,
+  formatSensorFreshnessLabel,
+  formatSensorKindLabel,
+  formatSubstrateLabel
+} from '../../core/models/plant.models';
+import { PlantApiService } from '../../core/services/plant-api.service';
+
+@Component({
+  selector: 'ps-sensor-list',
+  standalone: true,
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    MatSelectModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1>Optionale Sensoren</h1>
+        <p class="ps-muted">
+          Sensoren sind freiwillig. Externe Gateways (z. B. Zigbee2MQTT, Home Assistant oder lokale Skripte)
+          können Messwerte per authentifiziertem HTTP-JSON-Vertrag (<code>POST /api/v1/sensors/readings</code>) senden.
+          Rohwerte bleiben unverändert erhalten.
+        </p>
+      </div>
+    </section>
+
+    <div class="ps-sensor-layout">
+      <section class="ps-card ps-section">
+        <h2>Neuen Sensor registrieren</h2>
+        <form [formGroup]="createForm" (ngSubmit)="createSensor()" class="ps-form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Quellsystem (sourceSystem)</mat-label>
+            <input matInput formControlName="sourceSystem" placeholder="z. B. zigbee2mqtt oder http-push" required />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Externe Geräte-ID</mat-label>
+            <input matInput formControlName="externalDeviceId" placeholder="z. B. sensor-wohnzimmer-01" required />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Anzeigename</mat-label>
+            <input matInput formControlName="displayName" placeholder="z. B. Monstera-Sensor" required />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Sensortyp</mat-label>
+            <mat-select formControlName="sensorKind">
+              @for (opt of sensorKindOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Veraltet nach (Minuten)</mat-label>
+            <input matInput type="number" min="5" max="43200" formControlName="staleAfterMinutes" />
+          </mat-form-field>
+
+          <div class="ps-form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="createForm.invalid || busy()">
+              <mat-icon>add</mat-icon>
+              Sensor anlegen
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="ps-card ps-section">
+        <h2>Registrierte Sensoren ({{ sensors().length }})</h2>
+
+        @if (loading()) {
+          <div class="ps-loading">
+            <mat-spinner diameter="32" />
+            <span>Sensoren werden geladen…</span>
+          </div>
+        } @else if (sensors().length === 0) {
+          <p class="ps-muted">
+            Noch keine Sensoren registriert. Persephone's Sentinel funktioniert auch vollständig sensorlos über manuelle Kontrollen.
+          </p>
+        } @else {
+          <div class="ps-sensor-cards">
+            @for (sensor of sensors(); track sensor.id) {
+              <article
+                class="ps-sensor-card"
+                [class.ps-sensor-card--selected]="selectedSensor()?.id === sensor.id">
+                <div class="ps-sensor-card__head">
+                  <div>
+                    <strong>{{ sensor.displayName }}</strong>
+                    <div class="ps-muted ps-small">
+                      {{ sensor.sourceSystem }} / <code>{{ sensor.externalDeviceId }}</code>
+                      · {{ formatKind(sensor.sensorKind) }}
+                    </div>
+                  </div>
+                  <span
+                    class="ps-badge"
+                    [class.ps-badge--ok]="sensor.freshness === 'Current'"
+                    [class.ps-badge--check]="sensor.freshness === 'Stale'"
+                    [class.ps-badge--unknown]="sensor.freshness === 'NoData' || sensor.freshness === 'Unreachable'">
+                    {{ formatFreshness(sensor.freshness) }}
+                  </span>
+                </div>
+
+                <div class="ps-sensor-meta">
+                  <span>
+                    Letzte Feuchte:
+                    @if (sensor.latestMoistureMeasurement; as m) {
+                      <strong>{{ m.rawValue }} {{ m.unit }}</strong>
+                      ({{ m.observedAtUtc | date: 'short' }})
+                    } @else {
+                      <em>keine</em>
+                    }
+                  </span>
+                  @if (sensor.latestBatteryMeasurement; as b) {
+                    <span>Batterie: <strong>{{ b.rawValue }} {{ b.unit }}</strong></span>
+                  }
+                  <span>
+                    Kalibrierung:
+                    @if (sensor.activeCalibration; as cal) {
+                      {{ formatSubstrate(cal.substrateType) }} ({{ cal.dryRawValue }}–{{ cal.wetRawValue }})
+                    } @else {
+                      <em>unkalibriert</em>
+                    }
+                  </span>
+                </div>
+
+                <div class="ps-sensor-card__actions">
+                  <button mat-stroked-button type="button" (click)="selectSensor(sensor.id)">
+                    <mat-icon>tune</mat-icon>
+                    Zuordnen / Kalibrieren / Verlauf
+                  </button>
+                </div>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    </div>
+
+    @if (selectedSensor(); as detail) {
+      <section class="ps-card ps-section ps-detail-panel">
+        <div class="ps-detail-panel__head">
+          <div>
+            <h2>{{ detail.displayName }}</h2>
+            <p class="ps-muted ps-small">
+              {{ detail.sourceSystem }} / <code>{{ detail.externalDeviceId }}</code>
+            </p>
+          </div>
+          @if (detail.activeAssignment) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="unassign(detail.id)">
+              <mat-icon>link_off</mat-icon>
+              Zuordnung lösen
+            </button>
+          }
+        </div>
+
+        <div class="ps-detail-grid">
+          <div>
+            <h3>Pflanze oder Gefäß zuordnen</h3>
+            <p class="ps-muted ps-small">
+              Ein Sensorwechsel schließt frühere Zuordnungen historisch sauber ab.
+            </p>
+            <form [formGroup]="assignForm" (ngSubmit)="assignSensor(detail.id)" class="ps-stack-form">
+              <mat-form-field appearance="outline">
+                <mat-label>Ziel auswählen</mat-label>
+                <mat-select formControlName="target" required>
+                  @for (p of activePlants(); track p.id) {
+                    <mat-option [value]="'plant:' + p.id">Pflanze: {{ p.primaryLabel }}</mat-option>
+                  }
+                  @for (c of containers(); track c.id) {
+                    <mat-option [value]="'container:' + c.id">Gefäß: {{ c.name }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Notiz (optional)</mat-label>
+                <input matInput formControlName="notes" maxlength="500" />
+              </mat-form-field>
+
+              <button mat-flat-button color="primary" type="submit" [disabled]="assignForm.invalid || busy()">
+                Zuordnung speichern
+              </button>
+            </form>
+          </div>
+
+          <div>
+            <h3>Kalibrierung hinterlegen (versioniert)</h3>
+            <p class="ps-muted ps-small">
+              Gespeicherte Rohwerte werden niemals überschrieben. Für kapazitive Sensoren darf der Trockenwert größer als der Nasswert sein.
+            </p>
+            <form [formGroup]="calibrationForm" (ngSubmit)="addCalibration(detail.id)" class="ps-stack-form">
+              <mat-form-field appearance="outline">
+                <mat-label>Substrattyp</mat-label>
+                <mat-select formControlName="substrateType">
+                  @for (opt of substrateOptions; track opt.value) {
+                    <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              <div class="ps-two-col">
+                <mat-form-field appearance="outline">
+                  <mat-label>Trocken-Rohwert</mat-label>
+                  <input matInput type="number" step="any" formControlName="dryRawValue" required />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Nass-Rohwert</mat-label>
+                  <input matInput type="number" step="any" formControlName="wetRawValue" required />
+                </mat-form-field>
+              </div>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Notiz (optional)</mat-label>
+                <input matInput formControlName="notes" maxlength="500" />
+              </mat-form-field>
+
+              <button mat-flat-button color="primary" type="submit" [disabled]="calibrationForm.invalid || busy()">
+                Kalibrierung speichern
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="ps-measurements">
+          <h3>Letzte Rohmessungen ({{ detail.recentMeasurements.length }})</h3>
+          @if (detail.recentMeasurements.length === 0) {
+            <p class="ps-muted ps-small">Noch keine Messwerte eingegangen.</p>
+          } @else {
+            <ul class="ps-measurement-list">
+              @for (m of detail.recentMeasurements; track m.id) {
+                <li>
+                  <span>{{ m.observedAtUtc | date: 'short' }}</span>
+                  <strong>{{ m.metricType }}: {{ m.rawValue }} {{ m.unit }}</strong>
+                  <span class="ps-muted ps-small">{{ m.valueKind }} · {{ m.quality }}</span>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </section>
+    }
+  `,
+  styles: [`
+    .ps-page-head {
+      margin-bottom: 1.25rem;
+      h1 {
+        margin: 0 0 0.35rem;
+      }
+    }
+
+    .ps-muted {
+      color: var(--ps-text-muted);
+      margin: 0;
+    }
+
+    .ps-small {
+      font-size: 0.84rem;
+    }
+
+    .ps-sensor-layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .ps-sensor-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ps-section {
+      padding: 1.15rem;
+      h2 {
+        margin: 0 0 0.85rem;
+        font-size: 1.1rem;
+      }
+      h3 {
+        margin: 0 0 0.35rem;
+        font-size: 1rem;
+      }
+    }
+
+    .ps-form-grid,
+    .ps-stack-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .ps-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6rem;
+    }
+
+    .ps-loading {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 1rem 0;
+    }
+
+    .ps-sensor-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .ps-sensor-card {
+      border: 1px solid var(--ps-border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .ps-sensor-card--selected {
+      border-color: var(--ps-brand);
+      background: var(--ps-surface-subtle);
+    }
+
+    .ps-sensor-card__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .ps-sensor-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.1rem;
+      font-size: 0.86rem;
+    }
+
+    .ps-detail-panel {
+      margin-top: 1rem;
+    }
+
+    .ps-detail-panel__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .ps-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .ps-measurements {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--ps-border);
+    }
+
+    .ps-measurement-list {
+      list-style: none;
+      margin: 0.5rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.4rem 0.6rem;
+        border-radius: 6px;
+        background: var(--ps-surface-subtle);
+        font-size: 0.88rem;
+      }
+    }
+  `]
+})
+export class SensorListComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly fb = inject(FormBuilder);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly sensors = signal<SensorSummary[]>([]);
+  readonly selectedSensor = signal<SensorDetail | null>(null);
+  readonly activePlants = signal<PlantSummary[]>([]);
+  readonly containers = signal<PlantContainer[]>([]);
+  readonly loading = signal<boolean>(true);
+  readonly busy = signal<boolean>(false);
+
+  readonly sensorKindOptions = SENSOR_KIND_OPTIONS;
+  readonly substrateOptions = SUBSTRATE_OPTIONS;
+
+  readonly formatKind = formatSensorKindLabel;
+  readonly formatFreshness = formatSensorFreshnessLabel;
+  readonly formatSubstrate = formatSubstrateLabel;
+
+  readonly createForm = this.fb.nonNullable.group({
+    sourceSystem: ['http-push', [Validators.required, Validators.maxLength(64)]],
+    externalDeviceId: ['', [Validators.required, Validators.maxLength(128)]],
+    displayName: ['', [Validators.required, Validators.maxLength(120)]],
+    sensorKind: ['CapacitiveSoilMoisture' as SensorKind, Validators.required],
+    staleAfterMinutes: [180, [Validators.required, Validators.min(5), Validators.max(43200)]]
+  });
+
+  readonly assignForm = this.fb.nonNullable.group({
+    target: ['', Validators.required],
+    notes: ['', Validators.maxLength(500)]
+  });
+
+  readonly calibrationForm = this.fb.nonNullable.group({
+    substrateType: ['UniversalPottingMix' as SubstrateType, Validators.required],
+    dryRawValue: [800, Validators.required],
+    wetRawValue: [320, Validators.required],
+    notes: ['', Validators.maxLength(500)]
+  });
+
+  ngOnInit(): void {
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.loading.set(true);
+    this.api.listSensors(true).subscribe({
+      next: (list) => {
+        this.sensors.set(list);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.snackBar.open('Sensoren konnten nicht geladen werden.', 'OK', { duration: 4000 });
+      }
+    });
+
+    this.api.listPlants({ includeArchived: false }).subscribe({
+      next: (plants) => this.activePlants.set(plants)
+    });
+
+    this.api.listContainers().subscribe({
+      next: (containers) => this.containers.set(containers)
+    });
+  }
+
+  selectSensor(sensorId: string): void {
+    this.api.getSensor(sensorId).subscribe({
+      next: (detail) => this.selectedSensor.set(detail),
+      error: () => this.snackBar.open('Sensordetails konnten nicht geladen werden.', 'OK', { duration: 4000 })
+    });
+  }
+
+  createSensor(): void {
+    if (this.createForm.invalid || this.busy()) {
+      return;
+    }
+
+    const v = this.createForm.getRawValue();
+    this.busy.set(true);
+    this.api
+      .createSensor({
+        sourceSystem: v.sourceSystem.trim().toLowerCase(),
+        externalDeviceId: v.externalDeviceId.trim(),
+        displayName: v.displayName.trim(),
+        sensorKind: v.sensorKind,
+        staleAfterMinutes: v.staleAfterMinutes
+      })
+      .subscribe({
+        next: (created) => {
+          this.busy.set(false);
+          this.createForm.patchValue({ externalDeviceId: '', displayName: '' });
+          this.selectedSensor.set(created);
+          this.snackBar.open('Sensor registriert.', 'OK', { duration: 3000 });
+          this.loadAll();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Sensor konnte nicht angelegt werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+
+  assignSensor(sensorId: string): void {
+    if (this.assignForm.invalid || this.busy()) {
+      return;
+    }
+
+    const v = this.assignForm.getRawValue();
+    const isPlant = v.target.startsWith('plant:');
+    const targetId = v.target.replace(/^(plant|container):/, '');
+
+    this.busy.set(true);
+    this.api
+      .assignSensor(sensorId, {
+        plantId: isPlant ? targetId : null,
+        containerId: isPlant ? null : targetId,
+        assignedFromUtc: null,
+        notes: v.notes.trim() || null
+      })
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          this.selectedSensor.set(updated);
+          this.assignForm.patchValue({ notes: '' });
+          this.snackBar.open('Sensorzuordnung gespeichert.', 'OK', { duration: 3000 });
+          this.loadAll();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Zuordnung fehlgeschlagen.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+
+  unassign(sensorId: string): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.unassignSensor(sensorId).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.selectedSensor.set(updated);
+        this.snackBar.open('Sensorzuordnung gelöst.', 'OK', { duration: 3000 });
+        this.loadAll();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Zuordnung konnte nicht gelöst werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  addCalibration(sensorId: string): void {
+    if (this.calibrationForm.invalid || this.busy()) {
+      return;
+    }
+
+    const v = this.calibrationForm.getRawValue();
+    this.busy.set(true);
+    this.api
+      .addSensorCalibration(sensorId, {
+        substrateType: v.substrateType,
+        dryRawValue: Number(v.dryRawValue),
+        wetRawValue: Number(v.wetRawValue),
+        validFromUtc: null,
+        notes: v.notes.trim() || null
+      })
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          this.selectedSensor.set(updated);
+          this.calibrationForm.patchValue({ notes: '' });
+          this.snackBar.open('Kalibrierung gespeichert (Rohwerte unverändert).', 'OK', { duration: 3500 });
+          this.loadAll();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Kalibrierung fehlgeschlagen.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+}

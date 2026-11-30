@@ -14,6 +14,7 @@ import {
   formatGrowthPhaseLabel,
   formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
+  formatSensorFreshnessLabel,
   formatSensorSuitabilityLabel,
   formatSubstrateLabel
 } from '../../../core/models/plant.models';
@@ -22,6 +23,7 @@ import {
   CareEventDialogComponent,
   CareEventDialogResult
 } from '../care-event-dialog/care-event-dialog.component';
+import { ManualCheckDialogComponent } from '../manual-check-dialog/manual-check-dialog.component';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
 import { ProfileOverrideDialogComponent } from '../profile-override-dialog/profile-override-dialog.component';
 import { WateringDialogComponent } from '../watering-dialog/watering-dialog.component';
@@ -104,8 +106,17 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           }
           <p class="ps-assessment-box__hint">
             <mat-icon aria-hidden="true">info</mat-icon>
-            {{ formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
+            {{ p.assessment.sensorSuitabilityWarning || formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
           </p>
+          @if (p.activeSensor; as sensor) {
+            <p class="ps-assessment-box__hint">
+              <mat-icon aria-hidden="true">sensors</mat-icon>
+              Sensor „{{ sensor.displayName }}“: {{ formatSensorFreshness(p.assessment.sensorFreshness) }}
+              @if (p.assessment.latestMoistureRawValue !== null) {
+                · Rohwert {{ p.assessment.latestMoistureRawValue }} {{ p.assessment.latestMoistureUnit }}
+              }
+            </p>
+          }
         </div>
 
         <div class="ps-detail-actions">
@@ -113,6 +124,10 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="quickWater(p)">
               <mat-icon>water_drop</mat-icon>
               Jetzt gegossen
+            </button>
+            <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openManualCheckDialog(p)">
+              <mat-icon>opacity</mat-icon>
+              Feuchtigkeit prüfen
             </button>
             <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openCareEventDialog(p)">
               <mat-icon>event_note</mat-icon>
@@ -537,6 +552,7 @@ export class PlantDetailComponent implements OnInit {
   readonly formatAction = formatActionLabel;
   readonly formatCareEventType = formatCareEventTypeLabel;
   readonly formatSensorSuitability = formatSensorSuitabilityLabel;
+  readonly formatSensorFreshness = formatSensorFreshnessLabel;
   readonly formatMoisturePreference = formatMoisturePreferenceLabel;
   readonly formatGrowthPhase = formatGrowthPhaseLabel;
 
@@ -588,6 +604,40 @@ export class PlantDetailComponent implements OnInit {
           this.snackBar.open('Gießen konnte nicht gespeichert werden.', 'OK', { duration: 4000 });
         }
       });
+  }
+
+  openManualCheckDialog(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
+    const ref = this.dialog.open(ManualCheckDialogComponent, {
+      data: {
+        plantId: plant.id,
+        plantLabel: plant.primaryLabel,
+        recommendedCheckMethod: plant.assessment.effectiveProfile.recommendedCheckMethod
+      }
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.busy.set(true);
+      this.api.recordManualCheck(payload).subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.snackBar.open('Manuelle Feuchtigkeitskontrolle gespeichert.', 'OK', { duration: 3000 });
+          this.loadPlant();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Kontrolle konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
   }
 
   openCareEventDialog(plant: PlantDetail, existingEvent?: CareEvent): void {
