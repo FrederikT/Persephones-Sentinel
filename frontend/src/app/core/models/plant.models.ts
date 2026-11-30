@@ -116,6 +116,7 @@ export interface EffectiveProfileGuidance {
   isCheckIntervalOverridden: boolean;
   recommendedCheckMethod: string | null;
   fertilizingGuidance: string | null;
+  seasonalGrowthNotes: string | null;
   growthPhase: GrowthPhase;
   profileDataSource: string | null;
   profileSourceUpdatedAtUtc: string | null;

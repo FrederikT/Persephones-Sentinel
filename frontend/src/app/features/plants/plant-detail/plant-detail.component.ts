@@ -220,6 +220,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                 <dd>{{ p.assessment.effectiveProfile.fertilizingGuidance }}</dd>
               </div>
             }
+            @if (p.assessment.effectiveProfile.seasonalGrowthNotes) {
+              <div>
+                <dt>Saison & Wachstum</dt>
+                <dd>{{ p.assessment.effectiveProfile.seasonalGrowthNotes }}</dd>
+              </div>
+            }
             @if (p.assessment.effectiveProfile.profileDataSource) {
               <div>
                 <dt>Datenherkunft</dt>

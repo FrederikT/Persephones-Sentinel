@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
@@ -26,6 +27,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressSpinnerModule,
     MatSelectModule,
     MatSnackBarModule
   ],
@@ -50,6 +52,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
           <mat-form-field appearance="outline">
             <mat-label>Gefäßname</mat-label>
             <input matInput formControlName="name" placeholder="z. B. Fensterbank-Schale Süd" maxlength="120" />
+            @if (form.controls.name.touched && form.controls.name.hasError('required')) {
+              <mat-error>Bitte gib einen Gefäßnamen an.</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -72,15 +77,27 @@ import { PlantApiService } from '../../core/services/plant-api.service';
           </mat-form-field>
 
           <div class="ps-container-form__actions">
-            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
-              Gefäß speichern
+            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || submitting()">
+              {{ submitting() ? 'Speichert…' : 'Gefäß speichern' }}
             </button>
           </div>
         </form>
       </section>
     }
 
-    @if (containers().length === 0) {
+    @if (errorMessage()) {
+      <div class="ps-error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button mat-stroked-button type="button" (click)="loadContainers()">Erneut versuchen</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="ps-state-box">
+        <mat-spinner diameter="36" />
+        <p>Pflanzgefäße werden geladen…</p>
+      </div>
+    } @else if (containers().length === 0) {
       <div class="ps-card ps-empty-box">
         <p>Noch keine gemeinsamen Pflanzgefäße angelegt. Einzelne Pflanzen funktionieren auch ohne gemeinsames Gefäß.</p>
       </div>
@@ -113,7 +130,12 @@ import { PlantApiService } from '../../core/services/plant-api.service';
               <ul class="ps-member-list">
                 @for (m of c.plants; track m.plantId) {
                   <li>
-                    <a [routerLink]="['/plants', m.plantId]">{{ m.primaryLabel }}</a>
+                    <div class="ps-member-list__head">
+                      <a [routerLink]="['/plants', m.plantId]">{{ m.primaryLabel }}</a>
+                      @if (m.isArchived) {
+                        <span class="ps-badge ps-badge--archived">Archiviert</span>
+                      }
+                    </div>
                     <span>{{ formatMoisturePreference(m.effectiveMoisturePreference) }}</span>
                   </li>
                 }
@@ -164,6 +186,15 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     .ps-container-form__actions {
       grid-column: 1 / -1;
+    }
+
+    .ps-state-box {
+      padding: 2rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--ps-text-muted);
     }
 
     .ps-empty-box {
@@ -244,6 +275,13 @@ import { PlantApiService } from '../../core/services/plant-api.service';
         color: var(--ps-text-muted);
       }
     }
+
+    .ps-member-list__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
   `]
 })
 export class ContainerListComponent implements OnInit {
@@ -252,7 +290,10 @@ export class ContainerListComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly containers = signal<PlantContainer[]>([]);
+  readonly loading = signal<boolean>(true);
+  readonly errorMessage = signal<string | null>(null);
   readonly showForm = signal<boolean>(false);
+  readonly submitting = signal<boolean>(false);
   readonly substrateOptions = SUBSTRATE_OPTIONS;
 
   readonly formatSubstrate = formatSubstrateLabel;
@@ -270,20 +311,29 @@ export class ContainerListComponent implements OnInit {
   }
 
   loadContainers(): void {
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
     this.api.listContainers().subscribe({
-      next: (list) => this.containers.set(list),
+      next: (list) => {
+        this.containers.set(list);
+        this.loading.set(false);
+      },
       error: () => {
-        this.snackBar.open('Pflanzgefäße konnten nicht geladen werden.', 'OK', { duration: 4000 });
+        this.errorMessage.set('Pflanzgefäße konnten nicht geladen werden. Läuft das Backend?');
+        this.loading.set(false);
       }
     });
   }
 
   createContainer(): void {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.submitting()) {
+      this.form.markAllAsTouched();
       return;
     }
 
     const raw = this.form.getRawValue();
+    this.submitting.set(true);
     this.api
       .createContainer({
         name: raw.name!.trim(),
@@ -294,12 +344,14 @@ export class ContainerListComponent implements OnInit {
       })
       .subscribe({
         next: (created) => {
+          this.submitting.set(false);
           this.snackBar.open(`Gefäß „${created.name}“ wurde angelegt.`, 'OK', { duration: 3000 });
           this.form.reset({ name: '', locationName: '', substrateType: 'Unknown', substrateNotes: '' });
           this.showForm.set(false);
           this.loadContainers();
         },
         error: (err) => {
+          this.submitting.set(false);
           const detail = err?.error?.detail ?? 'Gefäß konnte nicht angelegt werden.';
           this.snackBar.open(detail, 'OK', { duration: 4500 });
         }

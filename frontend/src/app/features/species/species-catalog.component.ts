@@ -1,11 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import {
   ImportSpeciesProfileItem,
   SpeciesProfile,
@@ -24,6 +27,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressSpinnerModule,
     MatSnackBarModule
   ],
   template: `
@@ -51,8 +55,8 @@ import { PlantApiService } from '../../core/services/plant-api.service';
           <textarea matInput rows="6" [ngModel]="importJson()" (ngModelChange)="importJson.set($event)"></textarea>
         </mat-form-field>
         <div class="ps-import-box__actions">
-          <button mat-flat-button color="primary" type="button" (click)="runImport()">
-            Import ausführen
+          <button mat-flat-button color="primary" type="button" [disabled]="importing()" (click)="runImport()">
+            {{ importing() ? 'Import läuft…' : 'Import ausführen' }}
           </button>
         </div>
       </section>
@@ -70,59 +74,83 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       </mat-form-field>
     </section>
 
-    <div class="ps-species-grid">
-      @for (profile of profiles(); track profile.id) {
-        <article class="ps-card ps-species-card">
-          <div class="ps-species-card__head">
-            <div>
-              <h2>{{ profile.commonNameDe || profile.botanicalName }}</h2>
-              @if (profile.commonNameDe) {
-                <p class="ps-species-card__botanical">{{ profile.botanicalName }}</p>
+    @if (errorMessage()) {
+      <div class="ps-error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button mat-stroked-button type="button" (click)="reload()">Erneut versuchen</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="ps-state-box">
+        <mat-spinner diameter="36" />
+        <p>Artprofile werden geladen…</p>
+      </div>
+    } @else if (profiles().length === 0) {
+      <div class="ps-card ps-state-box">
+        <p>Keine passenden Artprofile für „{{ query() }}“ gefunden.</p>
+      </div>
+    } @else {
+      <div class="ps-species-grid">
+        @for (profile of profiles(); track profile.id) {
+          <article class="ps-card ps-species-card">
+            <div class="ps-species-card__head">
+              <div>
+                <h2>{{ profile.commonNameDe || profile.botanicalName }}</h2>
+                @if (profile.commonNameDe) {
+                  <p class="ps-species-card__botanical">{{ profile.botanicalName }}</p>
+                }
+              </div>
+              <span class="ps-badge ps-badge--unknown">{{ profile.dataSource }}</span>
+            </div>
+
+            <dl class="ps-species-meta">
+              <div>
+                <dt>Feuchtigkeitspräferenz</dt>
+                <dd>{{ formatMoisturePreference(profile.moisturePreference) }}</dd>
+              </div>
+              <div>
+                <dt>Prüfintervall / Substrat</dt>
+                <dd>
+                  {{ profile.recommendedCheckIntervalDays ? 'ca. alle ' + profile.recommendedCheckIntervalDays + ' Tage' : 'Unbekannt' }}
+                  · {{ formatSubstrate(profile.preferredSubstrateType) }}
+                </dd>
+              </div>
+              @if (profile.recommendedCheckMethod) {
+                <div>
+                  <dt>Kontrollmethode</dt>
+                  <dd>{{ profile.recommendedCheckMethod }}</dd>
+                </div>
               }
-            </div>
-            <span class="ps-badge ps-badge--unknown">{{ profile.dataSource }}</span>
-          </div>
+              @if (profile.fertilizingGuidance) {
+                <div>
+                  <dt>Düngehinweis</dt>
+                  <dd>{{ profile.fertilizingGuidance }}</dd>
+                </div>
+              }
+              @if (profile.seasonalGrowthNotes) {
+                <div>
+                  <dt>Saison & Wachstum</dt>
+                  <dd>{{ profile.seasonalGrowthNotes }}</dd>
+                </div>
+              }
+              @if (profile.uncertaintyNotes) {
+                <div>
+                  <dt>Unsicherheit / Grenzen</dt>
+                  <dd>{{ profile.uncertaintyNotes }}</dd>
+                </div>
+              }
+            </dl>
 
-          <dl class="ps-species-meta">
-            <div>
-              <dt>Feuchtigkeitspräferenz</dt>
-              <dd>{{ formatMoisturePreference(profile.moisturePreference) }}</dd>
-            </div>
-            <div>
-              <dt>Prüfintervall / Substrat</dt>
-              <dd>
-                {{ profile.recommendedCheckIntervalDays ? 'ca. alle ' + profile.recommendedCheckIntervalDays + ' Tage' : 'Unbekannt' }}
-                · {{ formatSubstrate(profile.preferredSubstrateType) }}
-              </dd>
-            </div>
-            @if (profile.recommendedCheckMethod) {
-              <div>
-                <dt>Kontrollmethode</dt>
-                <dd>{{ profile.recommendedCheckMethod }}</dd>
-              </div>
+            @if (profile.sourceUpdatedAtUtc) {
+              <p class="ps-species-card__date">
+                Stand der Quelle: {{ profile.sourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
+              </p>
             }
-            @if (profile.fertilizingGuidance) {
-              <div>
-                <dt>Düngehinweis</dt>
-                <dd>{{ profile.fertilizingGuidance }}</dd>
-              </div>
-            }
-            @if (profile.uncertaintyNotes) {
-              <div>
-                <dt>Unsicherheit / Grenzen</dt>
-                <dd>{{ profile.uncertaintyNotes }}</dd>
-              </div>
-            }
-          </dl>
-
-          @if (profile.sourceUpdatedAtUtc) {
-            <p class="ps-species-card__date">
-              Stand der Quelle: {{ profile.sourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
-            </p>
-          }
-        </article>
-      }
-    </div>
+          </article>
+        }
+      </div>
+    }
   `,
   styles: [`
     .ps-page-head {
@@ -169,6 +197,15 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     .ps-full-width {
       width: 100%;
+    }
+
+    .ps-state-box {
+      padding: 2rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--ps-text-muted);
     }
 
     .ps-species-grid {
@@ -235,10 +272,15 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 export class SpeciesCatalogComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly searchTrigger$ = new Subject<string>();
 
   readonly profiles = signal<SpeciesProfile[]>([]);
   readonly query = signal<string>('');
+  readonly loading = signal<boolean>(true);
+  readonly errorMessage = signal<string | null>(null);
   readonly showImport = signal<boolean>(false);
+  readonly importing = signal<boolean>(false);
   readonly importJson = signal<string>(
     JSON.stringify(
       [
@@ -263,47 +305,80 @@ export class SpeciesCatalogComponent implements OnInit {
   readonly formatSubstrate = formatSubstrateLabel;
 
   ngOnInit(): void {
-    this.loadProfiles();
+    this.searchTrigger$
+      .pipe(
+        debounceTime(200),
+        switchMap((term) => {
+          this.loading.set(true);
+          this.errorMessage.set(null);
+          return this.api.searchSpeciesProfiles(term).pipe(
+            catchError(() => {
+              this.errorMessage.set('Artprofile konnten nicht geladen werden. Läuft das Backend?');
+              this.loading.set(false);
+              return of(null);
+            })
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((profiles) => {
+        if (profiles !== null) {
+          this.profiles.set(profiles);
+          this.loading.set(false);
+        }
+      });
+
+    this.reload();
   }
 
   onQueryChange(value: string): void {
     this.query.set(value);
-    this.loadProfiles();
+    this.searchTrigger$.next(value);
   }
 
-  loadProfiles(): void {
-    this.api.searchSpeciesProfiles(this.query()).subscribe({
-      next: (profiles) => this.profiles.set(profiles),
-      error: () => {
-        this.snackBar.open('Artprofile konnten nicht geladen werden.', 'OK', { duration: 4000 });
-      }
-    });
+  reload(): void {
+    this.searchTrigger$.next(this.query());
   }
 
   runImport(): void {
-    let parsed: ImportSpeciesProfileItem[];
-    try {
-      const raw = JSON.parse(this.importJson());
-      if (!Array.isArray(raw) || raw.length === 0) {
-        throw new Error('Erwartet wird ein nicht-leeres JSON-Array.');
-      }
-      parsed = raw;
-    } catch {
-      this.snackBar.open('Ungültiges JSON-Format. Bitte ein JSON-Array angeben.', 'OK', { duration: 4500 });
+    if (this.importing()) {
       return;
     }
 
+    let parsed: ImportSpeciesProfileItem[];
+    try {
+      const raw = JSON.parse(this.importJson());
+      if (
+        !Array.isArray(raw) ||
+        raw.length === 0 ||
+        raw.some((item) => !item || typeof item !== 'object' || typeof item.botanicalName !== 'string' || !item.botanicalName.trim())
+      ) {
+        throw new Error('Invalid');
+      }
+      parsed = raw;
+    } catch {
+      this.snackBar.open(
+        'Ungültiges JSON-Format. Erwartet wird ein Array von Objekten mit nicht-leerem Feld "botanicalName".',
+        'OK',
+        { duration: 5000 }
+      );
+      return;
+    }
+
+    this.importing.set(true);
     this.api.importSpeciesProfiles(parsed).subscribe({
       next: (res) => {
+        this.importing.set(false);
         this.snackBar.open(
           `Import abgeschlossen: ${res.createdCount} neu, ${res.updatedCount} aktualisiert.`,
           'OK',
           { duration: 4000 }
         );
         this.showImport.set(false);
-        this.loadProfiles();
+        this.reload();
       },
       error: (err) => {
+        this.importing.set(false);
         const detail = err?.error?.detail ?? 'Import fehlgeschlagen.';
         this.snackBar.open(detail, 'OK', { duration: 4500 });
       }

@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
@@ -11,6 +12,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
+import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import {
   PlantSummary,
   formatActionLabel,
@@ -350,6 +352,8 @@ export class PlantListComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly reloadTrigger$ = new Subject<void>();
 
   readonly plants = signal<PlantSummary[]>([]);
   readonly locations = signal<string[]>([]);
@@ -366,30 +370,41 @@ export class PlantListComponent implements OnInit {
   readonly formatAction = formatActionLabel;
 
   ngOnInit(): void {
+    this.reloadTrigger$
+      .pipe(
+        debounceTime(180),
+        switchMap(() => {
+          this.loading.set(true);
+          this.errorMessage.set(null);
+          return this.api
+            .listPlants({
+              search: this.searchTerm(),
+              location: this.selectedLocation(),
+              includeArchived: this.includeArchived()
+            })
+            .pipe(
+              catchError(() => {
+                this.errorMessage.set('Pflanzen konnten nicht geladen werden. Läuft das Backend?');
+                this.loading.set(false);
+                return of(null);
+              })
+            );
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((plants) => {
+        if (plants !== null) {
+          this.plants.set(plants);
+          this.loading.set(false);
+        }
+      });
+
     this.loadLocations();
     this.loadPlants();
   }
 
   loadPlants(): void {
-    this.loading.set(true);
-    this.errorMessage.set(null);
-
-    this.api
-      .listPlants({
-        search: this.searchTerm(),
-        location: this.selectedLocation(),
-        includeArchived: this.includeArchived()
-      })
-      .subscribe({
-        next: (plants) => {
-          this.plants.set(plants);
-          this.loading.set(false);
-        },
-        error: () => {
-          this.errorMessage.set('Pflanzen konnten nicht geladen werden. Läuft das Backend?');
-          this.loading.set(false);
-        }
-      });
+    this.reloadTrigger$.next();
   }
 
   loadLocations(): void {

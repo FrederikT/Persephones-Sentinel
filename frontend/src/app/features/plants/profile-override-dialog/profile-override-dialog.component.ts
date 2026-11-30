@@ -50,7 +50,10 @@ export interface ProfileOverrideDialogData {
 
         <mat-form-field appearance="outline">
           <mat-label>Kontrollintervall in Tagen (optional, 1–90)</mat-label>
-          <input matInput type="number" min="1" max="90" formControlName="checkIntervalDaysOverride" placeholder="leer = aus Artprofil" />
+          <input matInput type="number" step="1" min="1" max="90" formControlName="checkIntervalDaysOverride" placeholder="leer = aus Artprofil" />
+          @if (form.controls.checkIntervalDaysOverride.touched && form.controls.checkIntervalDaysOverride.invalid) {
+            <mat-error>Bitte eine ganze Zahl zwischen 1 und 90 Tagen eingeben.</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -117,7 +120,7 @@ export class ProfileOverrideDialogComponent {
     ],
     checkIntervalDaysOverride: [
       this.data.plant.profileOverride?.checkIntervalDaysOverride ?? (null as number | null),
-      [Validators.min(1), Validators.max(90)]
+      [Validators.min(1), Validators.max(90), Validators.pattern(/^\d+$/)]
     ],
     growthPhaseOverride: [
       this.data.plant.profileOverride?.growthPhaseOverride ?? ('Unknown' as GrowthPhase)
@@ -129,6 +132,7 @@ export class ProfileOverrideDialogComponent {
 
   submit(): void {
     if (this.form.invalid) {
+      this.form.markAllAsTouched();
       return;
     }
 
