@@ -1,0 +1,92 @@
+# Architektur – Persephone's Sentinel
+
+Diese Dokumentation beschreibt die Systemgrenzen, Schichtenverantwortlichkeiten, Datenflüsse und Erweiterungspunkte von **Persephone's Sentinel** (V1.0).
+
+---
+
+## 1. Systemkontext
+
+Persephone's Sentinel ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Sensoranbindung. Es besteht **keine Laufzeit- oder Codeabhängigkeit** zu einem separaten Raumklima-Projekt.
+
+```text
++----------------------------------------------------+
+|  Angular PWA (Desktop & Smartphone Browser)        |
+|  - Standalone Components, Signals, Angular Material|
+|  - Eigenes Light/Dark-Designsystem                 |
+|  - Keine biologische/Pflege-Geschäftslogik         |
++-------------------------+--------------------------+
+                          | HTTPS / REST (JSON + Multipart)
+                          v
++----------------------------------------------------+
+|  ASP.NET Core (.NET 10) – Modularer Monolith       |
+|  +----------------------------------------------+  |
+|  | Api: REST-Endpunkte, OpenAPI, ProblemDetails |  |
+|  +----------------------------------------------+  |
+|  | Application: Use-Cases, DTOs, Validierung    |  |
+|  +----------------------------------------------+  |
+|  | Domain: Entitäten, Invarianten, Regeln       |  |
+|  +----------------------------------------------+  |
+|  | Infrastructure: EF Core/SQLite, Dateispeicher|  |
+|  |                 Backup, Sensor-/Notify-Adapter|  |
+|  +----------------------------------------------+  |
++------------------+--------------------+------------+
+                   |                    |
+                   v                    v
+      +---------------------+  +---------------------+
+      | SQLite (WAL-Modus)  |  | Persistente Dateien |
+      | Versionierte EF-    |  | - photos/originals  |
+      | Core-Migrationen    |  | - photos/thumbnails |
+      +---------------------+  | - backups/          |
+                               +---------------------+
+                   ^
+                   | Optionaler austauschbarer Sensoradapter
+      +------------+--------------------------------+
+      | Externer Datensammler / Gateway (optional)  |
+      | z. B. HTTP-Push, später optional MQTT       |
+      +---------------------------------------------+
+```
+
+---
+
+## 2. Schichten und Abhängigkeitsregeln
+
+Die Abhängigkeiten zeigen strikt nach innen:
+
+1. **`PersephonesSentinel.Domain`**
+   - Enthält fachliche Entitäten (`Plant`, `CareEvent`, später `SpeciesProfile`, `Container`, `Sensor`, `Measurement`, `PlantPhoto`, `CareTask`), Enums/Value Objects und reine Domänenregeln (z. B. Ableitung des Feuchtigkeits- und Pflegezustands, Konflikterkennung, Schutzgrenzen).
+   - **Keine** Abhängigkeiten zu EF Core, ASP.NET Core, HTTP oder Dateisystem.
+   - Zeitstempel werden konsequent als `DateTimeOffset` in **UTC** gespeichert; die lokale Darstellung erfolgt im Frontend.
+
+2. **`PersephonesSentinel.Application`**
+   - Enthält Use-Case-Services (z. B. `PlantService`, `CareEventService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und externe Adapter (`ISensorIngestionAdapter`, `INotificationChannel`).
+   - Trennt API-DTOs ausdrücklich von Persistenzmodellen.
+
+3. **`PersephonesSentinel.Infrastructure`**
+   - Implementiert `SentinelDbContext` (EF Core + SQLite mit aktivierten Foreign Keys und WAL-Modus), versionierte Migrationen, Dateispeicher für Fotos/Backups sowie konkrete Adapter.
+   - Datenbankmigrationen werden beim Start kontrolliert angewendet (`MigrateAsync`), konfigurierbar über Umgebungsvariablen.
+
+4. **`PersephonesSentinel.Api`**
+   - Schlanke REST-Controller unter `/api/v1/...`, OpenAPI-Dokumentation (`/openapi/v1.json`), zentrales Exception-Handling via RFC 7807 `ProblemDetails`, Health-Endpoint (`/health`), CORS- und Authentifizierungskonfiguration.
+   - Keine direkte Datenbank- oder Domänenlogik in Controllern.
+
+5. **`frontend/` (Angular PWA)**
+   - Feature-orientierte Struktur mit Standalone Components, Signals, Angular Router, Reactive Forms und Angular Material.
+   - Eigenes, ruhiges botanisches Designsystem (Light/Dark) über CSS Custom Properties und SCSS.
+   - Zeigt Zustände, Unsicherheiten und Datenherkunft exakt so an, wie das Backend sie liefert (`QS-13`).
+
+---
+
+## 3. Zentrale Datenflüsse
+
+### 3.1 Sensorlose Pflanzenanlage & manuelles Gießen (Slice 1)
+1. Nutzer legt über Angular-UI eine Pflanze an (Name/Art, optionaler Spitzname, Raum/Standort, Substrattyp, Notizen).
+2. `POST /api/v1/plants` validiert serverseitig, speichert die Entität in SQLite und liefert den berechneten initialen Status (`MoistureStatus = Unknown`, `MoistureDataSource = None`, `RecommendedAction = CheckMoisture`) zurück.
+3. Nutzer protokolliert ein Gießereignis (Schnellaktion „Jetzt gegossen“ oder Dialog mit optionaler Milliliter-Angabe, rückwirkendem Zeitstempel und Notiz).
+4. `POST /api/v1/plants/{id}/care-events` prüft, dass die Pflanze existiert, validiert Zeitstempel/Menge und speichert das `CareEvent` in UTC.
+5. Das Backend berechnet `LastWateredAtUtc` und den qualitativen Status neu, ohne erfundene Bodenfeuchte-Prozentwerte auszugeben.
+
+### 3.2 Erweiterungspunkte für Folge-Meilensteine
+- **Sensorik:** Neue Transportwege (HTTP-Ingest, MQTT) implementieren das Adapter-Interface und liefern Rohmessungen an den Anwendungsdienst; die fachliche Bewertung bleibt zentral in der Domäne.
+- **Pflanzenprofile:** Lokale Wissensbasis wird per JSON-Importer erweiterbar gehalten; `PlantProfileOverride` schützt individuelle Einstellungen vor Katalog-Updates.
+- **Benachrichtigungen:** Hintergrunddienst (`IHostedService`) prüft periodisch fällige Aufgaben und leitet Meldungen an konfigurierte `INotificationChannel`-Implementierungen weiter.
+- **Backup & Restore:** Konsistenter SQLite-Snapshot (`VACUUM INTO`) kombiniert mit Originalfotos und SHA-256-Manifest in einem versionierten Archiv.

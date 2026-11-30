@@ -1,0 +1,162 @@
+# Persephone's Sentinel
+
+**Persephone's Sentinel** ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Bodenfeuchtigkeitssensor-Unterstützung. Sie verbindet Pflanzenverwaltung, Pflegeprotokolle, manuelle Kontrollen und vorsichtige, nachvollziehbare Pflegeempfehlungen – ohne fehlende Messwerte als Scheingenauigkeit auszugeben.
+
+> **Projektstatus:** Meilenstein 1 (Slice 1 – Fundament, sensorlose Pflanzenverwaltung & manuelles Gießprotokoll) ist implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+
+---
+
+## Wesentliche Features (aktueller Stand & V1.0-Scope)
+
+### Bereits in Slice 1 verfügbar
+- **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001`, `PS-PL-002`, `PS-PL-004`, `PS-PL-005`, `PS-PL-007`, `PS-PL-009`).
+- **Spitzname & Art getrennt:** Individuelle Spitznamen (z. B. „Alfons“) werden klar getrennt von Art-/Pflanzennamen (z. B. „Monstera deliciosa“) dargestellt.
+- **Raumfilter & Suche:** Schnelles Filtern nach Raum/Standort, Suche nach Name/Spitzname/Art sowie Umschalten auf archivierte Pflanzen (`PS-UI-006`).
+- **Manuelles Gießprotokoll:** Schnellaktion „Jetzt gegossen“ sowie detailliertes Gießen mit optionaler Wassermenge (ml), rückwirkendem Zeitstempel und Notizen (`PS-CA-001`, `PS-CA-002`, `PS-CA-008`).
+- **Defensive Zustandsbewertung im Backend:** Sensorlose Pflanzen ohne aktuelle Kontrolle zeigen explizit den Status „Unbekannt“ und die Empfehlung „Feuchtigkeit prüfen“ statt erfundener Feuchte-Prozentwerte (`PS-SE-001`, `PS-SE-010`, `PS-UI-008`).
+- **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
+- **OpenAPI & SQLite-Migrationen:** Dokumentierte REST-API (`/openapi/v1.json`) und versionierte EF-Core-Migrationen.
+
+### Geplante V1.0-Meilensteine (Roadmap)
+- Lokale Pflanzenprofil-Bibliothek, individuelle Profilüberschreibungen, Standorthistorie & gemeinsame Gefäße inkl. Konflikterkennung (Meilenstein 2)
+- Düngerbibliothek, Umtopfen/Rückschnitt & Sammelaktionen (Meilenstein 3)
+- Manuelle Feuchtigkeitskontrollen & optionale Sensorverwaltung inkl. Kalibrierung und Ingest-Adapter (Meilenstein 4)
+- Serverseitige Empfehlungs-/Lernlogik, Aufgaben-Wiedervorlage & Benachrichtigungen (Meilenstein 5)
+- Chronologische Fotogalerie, Originalerhalt, Vorschaubilder & Zwei-Bilder-Vergleich (Meilenstein 6)
+- Konsistente Komplettbackups (DB + Fotos + Manifest), Restore & Sicherheits-Hardening (Meilenstein 7)
+
+---
+
+## Technologie-Stack
+
+| Ebene | Technologie |
+|---|---|
+| Frontend | Angular (Standalone Components, Signals, Angular Router, Reactive Forms), TypeScript (strict), Angular Material, PWA (Web App Manifest + Service Worker) |
+| Backend | C# / ASP.NET Core auf .NET 10, REST API mit OpenAPI & RFC 7807 Problem Details |
+| Datenbank | SQLite + Entity Framework Core (versionierte Migrationen, WAL-Modus) |
+| Betrieb | Docker Compose mit persistenten Volumes, Nginx-Reverse-Proxy für SPA + `/api` |
+| Tests | xUnit (Domain- & API-Integrationstests), Angular-Unit-Tests |
+
+---
+
+## Voraussetzungen
+
+- **Für Docker Compose (empfohlen):** Docker Engine & Docker Compose v2
+- **Für lokale Entwicklung:**
+  - .NET 10 Runtime / .NET 10+ SDK
+  - Node.js 22+ & npm
+
+---
+
+## Quickstart mit Docker Compose
+
+1. Beispielkonfiguration kopieren (optional – Standardwerte funktionieren direkt lokal):
+   ```bash
+   cp .env.example .env
+   ```
+2. Container bauen und starten:
+   ```bash
+   docker compose up --build -d
+   ```
+3. Anwendung öffnen:
+   - **Weboberfläche (PWA):** `http://localhost:8080`
+   - **Health-Check:** `http://localhost:8080/api/health`
+   - **OpenAPI-Spezifikation:** `http://localhost:8080/openapi/v1.json` (im Development-Modus oder bei aktiviertem OpenAPI)
+4. Stoppen (Daten bleiben im Volume `sentinel_data` erhalten):
+   ```bash
+   docker compose down
+   ```
+
+---
+
+## Lokaler Start (ohne Docker)
+
+### Backend starten
+```bash
+dotnet run --project backend/src/PersephonesSentinel.Api
+```
+- API läuft standardmäßig auf `http://localhost:5080`
+- OpenAPI-JSON: `http://localhost:5080/openapi/v1.json`
+- Health-Check: `http://localhost:5080/health`
+
+### Frontend starten
+```bash
+cd frontend
+npm install
+npm start
+```
+- Angular Dev-Server läuft auf `http://localhost:4200` und leitet `/api` über `proxy.conf.json` an `http://localhost:5080` weiter.
+
+---
+
+## Tests ausführen
+
+### Backend-Tests (xUnit)
+```bash
+dotnet test backend/PersephonesSentinel.sln
+```
+
+### Frontend-Tests & Produktionsbuild
+```bash
+cd frontend
+npm test
+npm run build
+```
+
+---
+
+## Konfiguration
+
+Alle relevanten Umgebungsvariablen sind in [`.env.example`](.env.example) dokumentiert.
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `SENTINEL_WEB_PORT` | `8080` | Host-Port für das Web-Frontend (inkl. `/api`-Proxy) |
+| `Sentinel__Database__ConnectionString` | `Data Source=/data/db/sentinel.db` | SQLite-Verbindungszeichenfolge |
+| `Sentinel__Database__ApplyMigrationsOnStartup` | `true` | Wendet EF-Core-Migrationen beim Start automatisch an |
+| `Sentinel__Security__AuthMode` | `LocalTrusted` | Sicherheitsmodus (`LocalTrusted` für lokales LAN, `Required` ab Meilenstein 7) |
+
+---
+
+## Datenbankmigrationen
+
+Migrationen liegen versioniert in `backend/src/PersephonesSentinel.Infrastructure/Persistence/Migrations`.
+
+Neue Migration erstellen (mit `dotnet-ef`):
+```bash
+dotnet ef migrations add <MigrationsName> \
+  --project backend/src/PersephonesSentinel.Infrastructure \
+  --startup-project backend/src/PersephonesSentinel.Api \
+  --output-dir Persistence/Migrations
+```
+
+---
+
+## Backup & Restore
+
+- **Aktueller Stand (Slice 1):** Alle persistenten Daten liegen im Docker-Volume `sentinel_data` (Standardpfad im Container: `/data/db/sentinel.db`). Für eine manuelle Sicherung den Container kurz anhalten oder per `sqlite3` ein konsistentes Backup erstellen.
+- **Vollständige Lösung (Meilenstein 7):** Automatische und manuelle Komplettbackups als versioniertes Archiv (SQLite-Snapshot via `VACUUM INTO` + Originalfotos + SHA-256-Manifest) inkl. Wiederherstellung über API/UI. Siehe [ADR 0004](docs/adr/0004-backup-archive-and-media-storage.md).
+
+---
+
+## Sensoroptionen
+
+Persephone's Sentinel funktioniert **vollständig ohne Sensoren**. Optionale Bodenfeuchtigkeitssensoren werden über austauschbare Adapter eingebunden (siehe [ADR 0002](docs/adr/0002-sensor-adapter-abstraction.md)), ohne Pflichtabhängigkeit zu einem separaten Raumklima-Projekt. Die Sensorverwaltung und der HTTP-Ingest-Adapter folgen in Meilenstein 4.
+
+---
+
+## Sicherheit & bekannte Einschränkungen
+
+- **Aktueller Stand (Slice 1):** Die Anwendung ist in Slice 1 für den **lokalen Betrieb (`LocalTrusted`)** ausgelegt. Das vollständige Authentifizierungs- und Session-Management für externen Zugriff (`AuthMode=Required`) folgt in Meilenstein 7 (siehe [ADR 0003](docs/adr/0003-auth-and-security-modes.md)). **Betreibe Slice 1 nicht ungeschützt im öffentlichen Internet.**
+- **Keine Secrets im Repository:** Sensible Werte gehören ausschließlich in lokale `.env`-Dateien (in `.gitignore` ausgeschlossen).
+- **PWA-Offline-Grenze:** Die App ist als PWA installierbar, setzt aber für Schreibaktionen eine Verbindung zum eigenen Backend voraus (keine implizite Offline-Synchronisation).
+- **Ausgeschlossene Funktionen:** Keine KI-Fotoanalyse, keine automatische Pflanzenidentifikation per Bild, keine automatische Bewässerungssteuerung, keine erfundenen Feuchte-Prozentwerte.
+
+---
+
+## Weiterführende Dokumentation
+
+- [Fachlicher Anforderungskatalog V1.1](Persephones_Sentinel_Anforderungskatalog_V1.1.md)
+- [Architekturdokumentation](docs/ARCHITECTURE.md)
+- [Implementierungsplan & PS-/QS-Zuordnung](docs/IMPLEMENTATION_PLAN.md)
+- [Architecture Decision Records (ADRs)](docs/adr/)
