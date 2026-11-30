@@ -162,6 +162,23 @@ public sealed class Milestone3DomainTests
     }
 
     [Fact]
+    public void RepottingWithoutSubstrateChange_EditAndIdempotentCancel_PreserveExistingSubstrate()
+    {
+        var plant = Plant.Create("Orchi", "Phalaenopsis", null, "Fensterbank", SubstrateType.OrchidBark, null, null, FixedNow.AddDays(-20));
+        var repot = plant.RecordCareEvent(CareEventType.Repotting, FixedNow.AddDays(-1), FixedNow, newSubstrateType: null, notes: "Nur größerer Topf, gleiches Substrat");
+        Assert.Equal(SubstrateType.OrchidBark, plant.SubstrateType);
+
+        // Editing note on repotting with NewSubstrateType == null must preserve OrchidBark
+        plant.UpdateCareEvent(repot.Id, FixedNow.AddDays(-1), null, null, null, null, null, null, null, "Korrigierte Notiz", FixedNow);
+        Assert.Equal(SubstrateType.OrchidBark, plant.SubstrateType);
+
+        // Cancelling repotting with NewSubstrateType == null (even twice) must preserve OrchidBark
+        plant.CancelCareEvent(repot.Id, "Doch nicht umgetopft", FixedNow);
+        plant.CancelCareEvent(repot.Id, "Idempotent", FixedNow);
+        Assert.Equal(SubstrateType.OrchidBark, plant.SubstrateType);
+    }
+
+    [Fact]
     public void CareEvent_MismatchedTypeFieldsAndArchivedPlant_Rejected()
     {
         var plant = Plant.Create("Test", null, null, null, SubstrateType.Unknown, null, null, FixedNow);

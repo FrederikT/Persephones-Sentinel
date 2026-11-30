@@ -235,7 +235,7 @@ public sealed class Plant
 
         _careEvents.Add(careEvent);
 
-        if (eventType == CareEventType.Repotting && ContainerId is null)
+        if (eventType == CareEventType.Repotting && newSubstrateType.HasValue && ContainerId is null)
         {
             SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType);
         }
@@ -260,6 +260,8 @@ public sealed class Plant
         var careEvent = _careEvents.FirstOrDefault(e => e.Id == careEventId)
             ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
 
+        var hadSubstrateBefore = careEvent.NewSubstrateType.HasValue;
+
         careEvent.Update(
             occurredAtUtc,
             waterAmountMl,
@@ -272,7 +274,9 @@ public sealed class Plant
             notes,
             nowUtc);
 
-        if (careEvent.EventType == CareEventType.Repotting && ContainerId is null)
+        if (careEvent.EventType == CareEventType.Repotting &&
+            ContainerId is null &&
+            (hadSubstrateBefore || careEvent.NewSubstrateType.HasValue))
         {
             SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType.Unknown);
         }
@@ -286,9 +290,15 @@ public sealed class Plant
         var careEvent = _careEvents.FirstOrDefault(e => e.Id == careEventId)
             ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
 
+        if (careEvent.IsCancelled)
+        {
+            return careEvent;
+        }
+
+        var hadSubstrate = careEvent.NewSubstrateType.HasValue;
         careEvent.Cancel(reason, nowUtc);
 
-        if (careEvent.EventType == CareEventType.Repotting && ContainerId is null)
+        if (careEvent.EventType == CareEventType.Repotting && ContainerId is null && hadSubstrate)
         {
             SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType.Unknown);
         }

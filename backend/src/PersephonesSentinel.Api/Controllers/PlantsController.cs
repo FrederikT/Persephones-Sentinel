@@ -106,6 +106,7 @@ public sealed class PlantsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/waterings")]
+    [RequestSizeLimit(256 * 1024)]
     [ProducesResponseType<CareEventDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

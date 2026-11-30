@@ -12,6 +12,9 @@ public interface IPlantRepository
 
     Task<Plant?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Loads tracked plant root rows without hydrating CareEvents history (intended for atomic bulk inserts).
+    /// </summary>
     Task<IReadOnlyList<Plant>> GetByIdsAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken);

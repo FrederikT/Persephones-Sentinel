@@ -57,7 +57,7 @@
    ```
 3. Anwendung öffnen:
    - **Weboberfläche (PWA):** `http://localhost:8080`
-   - **Health-Check:** `http://localhost:8080/api/health`
+   - **Health-Check:** `http://localhost:8080/health`
    - **OpenAPI-Spezifikation:** `http://localhost:8080/openapi/v1.json` (im Development-Modus oder bei aktiviertem OpenAPI)
 4. Stoppen (Daten bleiben im Volume `sentinel_data` erhalten):
    ```bash
@@ -131,7 +131,7 @@ dotnet ef migrations add <MigrationsName> \
 
 ## Backup & Restore
 
-- **Aktueller Stand (Slice 1):** Alle persistenten Daten liegen im Docker-Volume `sentinel_data` (Standardpfad im Container: `/data/db/sentinel.db`). Für eine manuelle Sicherung den Container kurz anhalten oder per `sqlite3` ein konsistentes Backup erstellen.
+- **Aktueller Stand (Meilenstein 1–3):** Alle persistenten Daten liegen im Docker-Volume `sentinel_data` (Standardpfad im Container: `/data/db/sentinel.db`). Für eine manuelle Sicherung den Container kurz anhalten oder per `sqlite3` ein konsistentes Backup erstellen.
 - **Vollständige Lösung (Meilenstein 7):** Automatische und manuelle Komplettbackups als versioniertes Archiv (SQLite-Snapshot via `VACUUM INTO` + Originalfotos + SHA-256-Manifest) inkl. Wiederherstellung über API/UI. Siehe [ADR 0004](docs/adr/0004-backup-archive-and-media-storage.md).
 
 ---
@@ -144,7 +144,7 @@ Persephone's Sentinel funktioniert **vollständig ohne Sensoren**. Optionale Bod
 
 ## Sicherheit & bekannte Einschränkungen
 
-- **Aktueller Stand (Slice 1):** Die Anwendung ist in Slice 1 für den **lokalen Betrieb (`LocalTrusted`)** ausgelegt. Das vollständige Authentifizierungs- und Session-Management für externen Zugriff (`AuthMode=Required`) folgt in Meilenstein 7 (siehe [ADR 0003](docs/adr/0003-auth-and-security-modes.md)). **Betreibe Slice 1 nicht ungeschützt im öffentlichen Internet.**
+- **Aktueller Stand (Meilenstein 1–3):** Die Anwendung ist aktuell für den **lokalen Betrieb (`LocalTrusted`)** ausgelegt. Das vollständige Authentifizierungs- und Session-Management für externen Zugriff (`AuthMode=Required`) folgt in Meilenstein 7 (siehe [ADR 0003](docs/adr/0003-auth-and-security-modes.md)). **Betreibe die Anwendung bis Meilenstein 7 nicht ungeschützt im öffentlichen Internet.**
 - **Keine Secrets im Repository:** Sensible Werte gehören ausschließlich in lokale `.env`-Dateien (in `.gitignore` ausgeschlossen).
 - **PWA-Offline-Grenze:** Die App ist als PWA installierbar, setzt aber für Schreibaktionen eine Verbindung zum eigenen Backend voraus (keine implizite Offline-Synchronisation).
 - **Ausgeschlossene Funktionen:** Keine KI-Fotoanalyse, keine automatische Pflanzenidentifikation per Bild, keine automatische Bewässerungssteuerung, keine erfundenen Feuchte-Prozentwerte.
