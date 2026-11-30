@@ -1,4 +1,6 @@
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Containers;
+using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Domain.Entities;
 using PersephonesSentinel.Domain.Enums;
 using PersephonesSentinel.Domain.Exceptions;
@@ -9,11 +11,19 @@ namespace PersephonesSentinel.Application.Plants;
 public sealed class PlantService
 {
     private readonly IPlantRepository _repository;
+    private readonly ISpeciesProfileRepository _speciesRepository;
+    private readonly IContainerRepository _containerRepository;
     private readonly IClock _clock;
 
-    public PlantService(IPlantRepository repository, IClock clock)
+    public PlantService(
+        IPlantRepository repository,
+        ISpeciesProfileRepository speciesRepository,
+        IContainerRepository containerRepository,
+        IClock clock)
     {
         _repository = repository;
+        _speciesRepository = speciesRepository;
+        _containerRepository = containerRepository;
         _clock = clock;
     }
 
@@ -29,6 +39,7 @@ public sealed class PlantService
         return plants
             .Select(plant => MapSummary(plant, nowUtc))
             .OrderBy(p => p.IsArchived)
+            .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true)
             .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.CheckMoisture)
             .ThenBy(p => p.PrimaryLabel, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -48,20 +59,33 @@ public sealed class PlantService
         CancellationToken cancellationToken)
     {
         var nowUtc = _clock.UtcNow;
+        var speciesProfile = await ResolveSpeciesProfileAsync(request.SpeciesProfileId, cancellationToken);
+        await EnsureContainerExistsAsync(request.ContainerId, cancellationToken);
+
+        var speciesName = string.IsNullOrWhiteSpace(request.SpeciesName)
+            ? speciesProfile?.BotanicalName
+            : request.SpeciesName;
+        var commonName = string.IsNullOrWhiteSpace(request.CommonName)
+            ? speciesProfile?.CommonNameDe
+            : request.CommonName;
+
         var plant = Plant.Create(
             request.Nickname,
-            request.SpeciesName,
-            request.CommonName,
+            speciesName,
+            commonName,
             request.LocationName,
             request.SubstrateType,
             request.SubstrateNotes,
             request.Notes,
-            nowUtc);
+            nowUtc,
+            request.SpeciesProfileId,
+            request.ContainerId);
 
         await _repository.AddAsync(plant, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
 
-        return MapDetail(plant, nowUtc);
+        var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
+        return MapDetail(reloaded, nowUtc);
     }
 
     public async Task<PlantDetailDto> UpdatePlantAsync(
@@ -71,19 +95,66 @@ public sealed class PlantService
     {
         var plant = await GetRequiredPlantAsync(id, cancellationToken);
         var nowUtc = _clock.UtcNow;
+        var speciesProfile = await ResolveSpeciesProfileAsync(request.SpeciesProfileId, cancellationToken);
+        await EnsureContainerExistsAsync(request.ContainerId, cancellationToken);
 
-        plant.Update(
+        var speciesName = string.IsNullOrWhiteSpace(request.SpeciesName)
+            ? speciesProfile?.BotanicalName
+            : request.SpeciesName;
+        var commonName = string.IsNullOrWhiteSpace(request.CommonName)
+            ? speciesProfile?.CommonNameDe
+            : request.CommonName;
+
+        var historyEntry = plant.Update(
             request.Nickname,
-            request.SpeciesName,
-            request.CommonName,
+            speciesName,
+            commonName,
             request.LocationName,
             request.SubstrateType,
             request.SubstrateNotes,
             request.Notes,
-            nowUtc);
+            nowUtc,
+            request.SpeciesProfileId,
+            request.ContainerId);
+
+        if (historyEntry is not null)
+        {
+            await _repository.AddLocationHistoryAsync(historyEntry, cancellationToken);
+        }
 
         await _repository.SaveChangesAsync(cancellationToken);
-        return MapDetail(plant, nowUtc);
+
+        var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
+        return MapDetail(reloaded, nowUtc);
+    }
+
+    public async Task<PlantDetailDto> UpdateProfileOverrideAsync(
+        Guid id,
+        UpdatePlantProfileOverrideRequest request,
+        CancellationToken cancellationToken)
+    {
+        var plant = await GetRequiredPlantAsync(id, cancellationToken);
+        var nowUtc = _clock.UtcNow;
+        var isNew = plant.ProfileOverride is null;
+
+        var profileOverride = plant.SetProfileOverride(
+            request.MoisturePreferenceOverride,
+            request.CheckIntervalDaysOverride,
+            request.CheckMethodOverride,
+            request.FertilizingGuidanceOverride,
+            request.GrowthPhaseOverride,
+            request.CustomNotes,
+            nowUtc);
+
+        if (isNew)
+        {
+            await _repository.AddProfileOverrideAsync(profileOverride, cancellationToken);
+        }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
+        return MapDetail(reloaded, nowUtc);
     }
 
     public async Task<PlantDetailDto> ArchivePlantAsync(Guid id, CancellationToken cancellationToken)
@@ -126,6 +197,38 @@ public sealed class PlantService
         return MapCareEvent(careEvent);
     }
 
+    private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(
+        Guid? speciesProfileId,
+        CancellationToken cancellationToken)
+    {
+        if (!speciesProfileId.HasValue)
+        {
+            return null;
+        }
+
+        var profile = await _speciesRepository.GetByIdAsync(speciesProfileId.Value, cancellationToken);
+        if (profile is null)
+        {
+            throw new EntityNotFoundException("Artprofil", speciesProfileId.Value);
+        }
+
+        return profile;
+    }
+
+    private async Task EnsureContainerExistsAsync(Guid? containerId, CancellationToken cancellationToken)
+    {
+        if (!containerId.HasValue)
+        {
+            return;
+        }
+
+        var container = await _containerRepository.GetByIdAsync(containerId.Value, cancellationToken);
+        if (container is null)
+        {
+            throw new EntityNotFoundException("Pflanzgefäß", containerId.Value);
+        }
+    }
+
     private async Task<Plant> GetRequiredPlantAsync(Guid id, CancellationToken cancellationToken)
     {
         var plant = await _repository.GetByIdAsync(id, cancellationToken);
@@ -139,7 +242,11 @@ public sealed class PlantService
 
     private static PlantSummaryDto MapSummary(Plant plant, DateTimeOffset nowUtc)
     {
-        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc);
+        var conflict = plant.Container is not null
+            ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
+            : null;
+        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc, conflict);
+
         return new PlantSummaryDto(
             plant.Id,
             plant.GetPrimaryLabel(),
@@ -147,8 +254,12 @@ public sealed class PlantService
             plant.Nickname,
             plant.SpeciesName,
             plant.CommonName,
+            plant.SpeciesProfileId,
+            plant.ContainerId,
+            plant.Container?.Name,
             plant.LocationName,
             plant.SubstrateType,
+            plant.GetEffectiveSubstrateType(),
             plant.IsArchived,
             plant.CreatedAtUtc,
             MapAssessment(assessment));
@@ -156,12 +267,36 @@ public sealed class PlantService
 
     private static PlantDetailDto MapDetail(Plant plant, DateTimeOffset nowUtc)
     {
-        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc);
+        var conflict = plant.Container is not null
+            ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
+            : null;
+        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc, conflict);
+
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
             .ThenByDescending(e => e.RecordedAtUtc)
             .Select(MapCareEvent)
             .ToList();
+
+        var locationHistory = plant.LocationHistory
+            .OrderByDescending(h => h.ChangedAtUtc)
+            .Select(h => new LocationHistoryEntryDto(
+                h.Id,
+                h.PreviousLocationName,
+                h.NewLocationName,
+                h.ChangedAtUtc))
+            .ToList();
+
+        var profileOverride = plant.ProfileOverride is null
+            ? null
+            : new PlantProfileOverrideDto(
+                plant.ProfileOverride.MoisturePreferenceOverride,
+                plant.ProfileOverride.CheckIntervalDaysOverride,
+                plant.ProfileOverride.CheckMethodOverride,
+                plant.ProfileOverride.FertilizingGuidanceOverride,
+                plant.ProfileOverride.GrowthPhaseOverride,
+                plant.ProfileOverride.CustomNotes,
+                plant.ProfileOverride.UpdatedAtUtc);
 
         return new PlantDetailDto(
             plant.Id,
@@ -170,15 +305,23 @@ public sealed class PlantService
             plant.Nickname,
             plant.SpeciesName,
             plant.CommonName,
+            plant.SpeciesProfileId,
+            plant.SpeciesProfile is not null ? SpeciesProfileService.Map(plant.SpeciesProfile) : null,
+            plant.ContainerId,
+            plant.Container?.Name,
             plant.LocationName,
             plant.SubstrateType,
+            plant.GetEffectiveSubstrateType(),
             plant.SubstrateNotes,
+            plant.GetEffectiveSubstrateNotes(),
             plant.Notes,
             plant.IsArchived,
             plant.ArchivedAtUtc,
             plant.CreatedAtUtc,
             plant.UpdatedAtUtc,
+            profileOverride,
             MapAssessment(assessment),
+            locationHistory,
             careEvents);
     }
 
@@ -191,7 +334,24 @@ public sealed class PlantService
             assessment.RecommendationReason,
             assessment.LastWateredAtUtc,
             assessment.DaysSinceLastWatering,
-            assessment.SubstrateSensorSuitability);
+            assessment.SubstrateSensorSuitability,
+            new EffectiveProfileGuidanceDto(
+                assessment.EffectiveProfile.MoisturePreference,
+                assessment.EffectiveProfile.IsMoisturePreferenceOverridden,
+                assessment.EffectiveProfile.CheckIntervalDays,
+                assessment.EffectiveProfile.IsCheckIntervalOverridden,
+                assessment.EffectiveProfile.RecommendedCheckMethod,
+                assessment.EffectiveProfile.FertilizingGuidance,
+                assessment.EffectiveProfile.GrowthPhase,
+                assessment.EffectiveProfile.ProfileDataSource,
+                assessment.EffectiveProfile.ProfileSourceUpdatedAtUtc,
+                assessment.EffectiveProfile.ProfileUncertaintyNotes),
+            assessment.ContainerConflict is null
+                ? null
+                : new ContainerConflictDto(
+                    assessment.ContainerConflict.HasConflict,
+                    assessment.ContainerConflict.ConflictSummary,
+                    assessment.ContainerConflict.ConflictingPreferences));
 
     private static CareEventDto MapCareEvent(CareEvent e) =>
         new(

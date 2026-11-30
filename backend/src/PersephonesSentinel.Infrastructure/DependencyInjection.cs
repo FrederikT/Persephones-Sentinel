@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Containers;
 using PersephonesSentinel.Application.Plants;
+using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Infrastructure.Persistence;
 using PersephonesSentinel.Infrastructure.Time;
 
@@ -26,7 +28,11 @@ public static class DependencyInjection
 
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IPlantRepository, PlantRepository>();
+        services.AddScoped<ISpeciesProfileRepository, SpeciesProfileRepository>();
+        services.AddScoped<IContainerRepository, ContainerRepository>();
         services.AddScoped<PlantService>();
+        services.AddScoped<SpeciesProfileService>();
+        services.AddScoped<ContainerService>();
 
         return services;
     }
@@ -63,6 +69,29 @@ public static class DependencyInjection
                 walCmd.CommandText = "PRAGMA journal_mode = WAL;";
                 await walCmd.ExecuteNonQueryAsync(cancellationToken);
             }
+        }
+
+        await SeedLocalSpeciesCatalogAsync(dbContext, cancellationToken);
+    }
+
+    private static async Task SeedLocalSpeciesCatalogAsync(
+        SentinelDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var existingBotanicalNames = await dbContext.SpeciesProfiles
+            .AsNoTracking()
+            .Select(s => s.BotanicalName.ToLower())
+            .ToListAsync(cancellationToken);
+
+        var existingSet = new HashSet<string>(existingBotanicalNames, StringComparer.OrdinalIgnoreCase);
+        var toAdd = LocalSpeciesSeedCatalog.CreateSeedProfiles()
+            .Where(seed => !existingSet.Contains(seed.BotanicalName))
+            .ToList();
+
+        if (toAdd.Count > 0)
+        {
+            await dbContext.SpeciesProfiles.AddRangeAsync(toAdd, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
         }
     }
 

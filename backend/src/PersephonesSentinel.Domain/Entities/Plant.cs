@@ -10,6 +10,7 @@ public sealed class Plant
     public const int MaxNotesLength = 2000;
 
     private readonly List<CareEvent> _careEvents = [];
+    private readonly List<LocationHistoryEntry> _locationHistory = [];
 
     private Plant()
     {
@@ -19,6 +20,8 @@ public sealed class Plant
     public string? Nickname { get; private set; }
     public string? SpeciesName { get; private set; }
     public string? CommonName { get; private set; }
+    public Guid? SpeciesProfileId { get; private set; }
+    public Guid? ContainerId { get; private set; }
     public string? LocationName { get; private set; }
     public SubstrateType SubstrateType { get; private set; }
     public string? SubstrateNotes { get; private set; }
@@ -28,7 +31,11 @@ public sealed class Plant
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
+    public SpeciesProfile? SpeciesProfile { get; private set; }
+    public PlantContainer? Container { get; private set; }
+    public PlantProfileOverride? ProfileOverride { get; private set; }
     public IReadOnlyCollection<CareEvent> CareEvents => _careEvents.AsReadOnly();
+    public IReadOnlyCollection<LocationHistoryEntry> LocationHistory => _locationHistory.AsReadOnly();
 
     public static Plant Create(
         string? nickname,
@@ -38,7 +45,9 @@ public sealed class Plant
         SubstrateType substrateType,
         string? substrateNotes,
         string? notes,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        Guid? speciesProfileId = null,
+        Guid? containerId = null)
     {
         var normalizedNickname = NormalizeOptional(nickname, MaxNameLength, "Spitzname");
         var normalizedSpecies = NormalizeOptional(speciesName, MaxNameLength, "Botanischer Artname");
@@ -47,14 +56,17 @@ public sealed class Plant
         EnsureHasIdentifier(normalizedNickname, normalizedSpecies, normalizedCommon);
 
         var utcNow = nowUtc.ToUniversalTime();
+        var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");
 
-        return new Plant
+        var plant = new Plant
         {
             Id = Guid.NewGuid(),
             Nickname = normalizedNickname,
             SpeciesName = normalizedSpecies,
             CommonName = normalizedCommon,
-            LocationName = NormalizeOptional(locationName, MaxLocationLength, "Standort"),
+            SpeciesProfileId = speciesProfileId,
+            ContainerId = containerId,
+            LocationName = normalizedLocation,
             SubstrateType = substrateType,
             SubstrateNotes = NormalizeOptional(substrateNotes, MaxNotesLength, "Substratnotiz"),
             Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen"),
@@ -63,9 +75,17 @@ public sealed class Plant
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
+
+        if (normalizedLocation is not null)
+        {
+            plant._locationHistory.Add(
+                LocationHistoryEntry.Create(plant.Id, null, normalizedLocation, utcNow));
+        }
+
+        return plant;
     }
 
-    public void Update(
+    public LocationHistoryEntry? Update(
         string? nickname,
         string? speciesName,
         string? commonName,
@@ -73,7 +93,9 @@ public sealed class Plant
         SubstrateType substrateType,
         string? substrateNotes,
         string? notes,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        Guid? speciesProfileId = null,
+        Guid? containerId = null)
     {
         var normalizedNickname = NormalizeOptional(nickname, MaxNameLength, "Spitzname");
         var normalizedSpecies = NormalizeOptional(speciesName, MaxNameLength, "Botanischer Artname");
@@ -81,14 +103,66 @@ public sealed class Plant
 
         EnsureHasIdentifier(normalizedNickname, normalizedSpecies, normalizedCommon);
 
+        var utcNow = nowUtc.ToUniversalTime();
+        var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");
+
+        LocationHistoryEntry? historyEntry = null;
+        if (!string.Equals(LocationName, normalizedLocation, StringComparison.Ordinal))
+        {
+            historyEntry = LocationHistoryEntry.Create(Id, LocationName, normalizedLocation, utcNow);
+            _locationHistory.Add(historyEntry);
+        }
+
         Nickname = normalizedNickname;
         SpeciesName = normalizedSpecies;
         CommonName = normalizedCommon;
-        LocationName = NormalizeOptional(locationName, MaxLocationLength, "Standort");
+        SpeciesProfileId = speciesProfileId;
+        ContainerId = containerId;
+        LocationName = normalizedLocation;
         SubstrateType = substrateType;
         SubstrateNotes = NormalizeOptional(substrateNotes, MaxNotesLength, "Substratnotiz");
         Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen");
-        UpdatedAtUtc = nowUtc.ToUniversalTime();
+        UpdatedAtUtc = utcNow;
+
+        return historyEntry;
+    }
+
+    public PlantProfileOverride SetProfileOverride(
+        MoisturePreference? moisturePreferenceOverride,
+        int? checkIntervalDaysOverride,
+        string? checkMethodOverride,
+        string? fertilizingGuidanceOverride,
+        GrowthPhase growthPhaseOverride,
+        string? customNotes,
+        DateTimeOffset nowUtc)
+    {
+        var utcNow = nowUtc.ToUniversalTime();
+        if (ProfileOverride is null)
+        {
+            ProfileOverride = PlantProfileOverride.Create(
+                Id,
+                moisturePreferenceOverride,
+                checkIntervalDaysOverride,
+                checkMethodOverride,
+                fertilizingGuidanceOverride,
+                growthPhaseOverride,
+                customNotes,
+                utcNow);
+        }
+        else
+        {
+            ProfileOverride.Update(
+                moisturePreferenceOverride,
+                checkIntervalDaysOverride,
+                checkMethodOverride,
+                fertilizingGuidanceOverride,
+                growthPhaseOverride,
+                customNotes,
+                utcNow);
+        }
+
+        UpdatedAtUtc = utcNow;
+        return ProfileOverride;
     }
 
     public void Archive(DateTimeOffset nowUtc)
@@ -134,6 +208,12 @@ public sealed class Plant
         UpdatedAtUtc = nowUtc.ToUniversalTime();
         return careEvent;
     }
+
+    public SubstrateType GetEffectiveSubstrateType() =>
+        Container is not null ? Container.SubstrateType : SubstrateType;
+
+    public string? GetEffectiveSubstrateNotes() =>
+        Container is not null ? Container.SubstrateNotes : SubstrateNotes;
 
     public string GetPrimaryLabel() =>
         Nickname ?? CommonName ?? SpeciesName ?? "Unbenannte Pflanze";

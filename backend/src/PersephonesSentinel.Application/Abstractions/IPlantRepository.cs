@@ -18,5 +18,9 @@ public interface IPlantRepository
 
     Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken);
 
+    Task AddLocationHistoryAsync(LocationHistoryEntry entry, CancellationToken cancellationToken);
+
+    Task AddProfileOverrideAsync(PlantProfileOverride profileOverride, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

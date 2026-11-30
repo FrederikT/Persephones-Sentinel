@@ -1,3 +1,5 @@
+using PersephonesSentinel.Application.Containers;
+using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Domain.Enums;
 
 namespace PersephonesSentinel.Application.Plants;
@@ -9,7 +11,9 @@ public sealed record CreatePlantRequest(
     string? LocationName,
     SubstrateType SubstrateType,
     string? SubstrateNotes,
-    string? Notes);
+    string? Notes,
+    Guid? SpeciesProfileId = null,
+    Guid? ContainerId = null);
 
 public sealed record UpdatePlantRequest(
     string? Nickname,
@@ -18,7 +22,17 @@ public sealed record UpdatePlantRequest(
     string? LocationName,
     SubstrateType SubstrateType,
     string? SubstrateNotes,
-    string? Notes);
+    string? Notes,
+    Guid? SpeciesProfileId = null,
+    Guid? ContainerId = null);
+
+public sealed record UpdatePlantProfileOverrideRequest(
+    MoisturePreference? MoisturePreferenceOverride,
+    int? CheckIntervalDaysOverride,
+    string? CheckMethodOverride,
+    string? FertilizingGuidanceOverride,
+    GrowthPhase GrowthPhaseOverride,
+    string? CustomNotes);
 
 public sealed record RecordWateringRequest(
     DateTimeOffset? OccurredAtUtc,
@@ -34,6 +48,33 @@ public sealed record CareEventDto(
     int? WaterAmountMl,
     string? Notes);
 
+public sealed record LocationHistoryEntryDto(
+    Guid Id,
+    string? PreviousLocationName,
+    string? NewLocationName,
+    DateTimeOffset ChangedAtUtc);
+
+public sealed record PlantProfileOverrideDto(
+    MoisturePreference? MoisturePreferenceOverride,
+    int? CheckIntervalDaysOverride,
+    string? CheckMethodOverride,
+    string? FertilizingGuidanceOverride,
+    GrowthPhase GrowthPhaseOverride,
+    string? CustomNotes,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record EffectiveProfileGuidanceDto(
+    MoisturePreference MoisturePreference,
+    bool IsMoisturePreferenceOverridden,
+    int? CheckIntervalDays,
+    bool IsCheckIntervalOverridden,
+    string? RecommendedCheckMethod,
+    string? FertilizingGuidance,
+    GrowthPhase GrowthPhase,
+    string? ProfileDataSource,
+    DateTimeOffset? ProfileSourceUpdatedAtUtc,
+    string? ProfileUncertaintyNotes);
+
 public sealed record PlantCareAssessmentDto(
     MoistureStatus MoistureStatus,
     MoistureDataSource MoistureDataSource,
@@ -42,7 +83,9 @@ public sealed record PlantCareAssessmentDto(
     string RecommendationReason,
     DateTimeOffset? LastWateredAtUtc,
     int? DaysSinceLastWatering,
-    SensorSuitability SubstrateSensorSuitability);
+    SensorSuitability SubstrateSensorSuitability,
+    EffectiveProfileGuidanceDto EffectiveProfile,
+    ContainerConflictDto? ContainerConflict);
 
 public sealed record PlantSummaryDto(
     Guid Id,
@@ -51,8 +94,12 @@ public sealed record PlantSummaryDto(
     string? Nickname,
     string? SpeciesName,
     string? CommonName,
+    Guid? SpeciesProfileId,
+    Guid? ContainerId,
+    string? ContainerName,
     string? LocationName,
     SubstrateType SubstrateType,
+    SubstrateType EffectiveSubstrateType,
     bool IsArchived,
     DateTimeOffset CreatedAtUtc,
     PlantCareAssessmentDto Assessment);
@@ -64,13 +111,21 @@ public sealed record PlantDetailDto(
     string? Nickname,
     string? SpeciesName,
     string? CommonName,
+    Guid? SpeciesProfileId,
+    SpeciesProfileDto? SpeciesProfile,
+    Guid? ContainerId,
+    string? ContainerName,
     string? LocationName,
     SubstrateType SubstrateType,
+    SubstrateType EffectiveSubstrateType,
     string? SubstrateNotes,
+    string? EffectiveSubstrateNotes,
     string? Notes,
     bool IsArchived,
     DateTimeOffset? ArchivedAtUtc,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
+    PlantProfileOverrideDto? ProfileOverride,
     PlantCareAssessmentDto Assessment,
+    IReadOnlyList<LocationHistoryEntryDto> LocationHistory,
     IReadOnlyList<CareEventDto> CareEvents);

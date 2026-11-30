@@ -69,6 +69,19 @@ public sealed class PlantsController : ControllerBase
         return Ok(updated);
     }
 
+    [HttpPut("{id:guid}/profile-override")]
+    [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlantDetailDto>> UpdateProfileOverride(
+        Guid id,
+        [FromBody] UpdatePlantProfileOverrideRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var updated = await _plantService.UpdateProfileOverrideAsync(id, request, cancellationToken);
+        return Ok(updated);
+    }
+
     [HttpPost("{id:guid}/archive")]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

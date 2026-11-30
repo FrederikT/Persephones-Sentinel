@@ -20,8 +20,16 @@ public sealed class PlantRepository : IPlantRepository
         CancellationToken cancellationToken)
     {
         IQueryable<Plant> query = _dbContext.Plants
-            .AsNoTracking()
-            .Include(p => p.CareEvents);
+            .AsNoTrackingWithIdentityResolution()
+            .Include(p => p.CareEvents)
+            .Include(p => p.SpeciesProfile)
+            .Include(p => p.ProfileOverride)
+            .Include(p => p.Container)
+                .ThenInclude(c => c!.Plants)
+                    .ThenInclude(member => member.SpeciesProfile)
+            .Include(p => p.Container)
+                .ThenInclude(c => c!.Plants)
+                    .ThenInclude(member => member.ProfileOverride);
 
         if (!includeArchived)
         {
@@ -45,7 +53,10 @@ public sealed class PlantRepository : IPlantRepository
                     ContainsIgnoreCase(p.Nickname, term) ||
                     ContainsIgnoreCase(p.CommonName, term) ||
                     ContainsIgnoreCase(p.SpeciesName, term) ||
-                    ContainsIgnoreCase(p.LocationName, term))
+                    ContainsIgnoreCase(p.SpeciesProfile?.CommonNameDe, term) ||
+                    ContainsIgnoreCase(p.SpeciesProfile?.BotanicalName, term) ||
+                    ContainsIgnoreCase(p.LocationName, term) ||
+                    ContainsIgnoreCase(p.Container?.Name, term))
                 .ToList();
         }
 
@@ -55,6 +66,15 @@ public sealed class PlantRepository : IPlantRepository
     public Task<Plant?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         _dbContext.Plants
             .Include(p => p.CareEvents)
+            .Include(p => p.LocationHistory)
+            .Include(p => p.SpeciesProfile)
+            .Include(p => p.ProfileOverride)
+            .Include(p => p.Container)
+                .ThenInclude(c => c!.Plants)
+                    .ThenInclude(member => member.SpeciesProfile)
+            .Include(p => p.Container)
+                .ThenInclude(c => c!.Plants)
+                    .ThenInclude(member => member.ProfileOverride)
             .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<string>> ListLocationsAsync(CancellationToken cancellationToken)
@@ -76,6 +96,12 @@ public sealed class PlantRepository : IPlantRepository
 
     public Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken) =>
         _dbContext.CareEvents.AddAsync(careEvent, cancellationToken).AsTask();
+
+    public Task AddLocationHistoryAsync(LocationHistoryEntry entry, CancellationToken cancellationToken) =>
+        _dbContext.LocationHistory.AddAsync(entry, cancellationToken).AsTask();
+
+    public Task AddProfileOverrideAsync(PlantProfileOverride profileOverride, CancellationToken cancellationToken) =>
+        _dbContext.PlantProfileOverrides.AddAsync(profileOverride, cancellationToken).AsTask();
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _dbContext.SaveChangesAsync(cancellationToken);

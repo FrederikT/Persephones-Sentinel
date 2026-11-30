@@ -32,15 +32,9 @@ public sealed class PlantsApiTests : IAsyncLifetime
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Sentinel:Database:ConnectionString"] = $"Data Source={_dbPath}",
-                        ["Sentinel:Database:ApplyMigrationsOnStartup"] = "true",
-                        ["Sentinel:Security:AuthMode"] = "LocalTrusted"
-                    });
-                });
+                builder.UseSetting("Sentinel:Database:ConnectionString", $"Data Source={_dbPath}");
+                builder.UseSetting("Sentinel:Database:ApplyMigrationsOnStartup", "true");
+                builder.UseSetting("Sentinel:Security:AuthMode", "LocalTrusted");
             });
 
         _client = _factory.CreateClient();

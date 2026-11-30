@@ -55,3 +55,18 @@ public enum SensorSuitability
     Limited = 2,
     NotRecommended = 3
 }
+
+public enum MoisturePreference
+{
+    Unknown = 0,
+    DryBetweenWaterings = 1,
+    LightlyMoist = 2,
+    ConsistentlyMoist = 3
+}
+
+public enum GrowthPhase
+{
+    Unknown = 0,
+    ActiveGrowth = 1,
+    Dormant = 2
+}
