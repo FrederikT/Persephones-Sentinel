@@ -39,11 +39,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var app = builder.Build();
 
 var authMode = app.Configuration["Sentinel:Security:AuthMode"] ?? "LocalTrusted";
-if (string.Equals(authMode, "LocalTrusted", StringComparison.OrdinalIgnoreCase))
+if (!string.Equals(authMode, "LocalTrusted", StringComparison.OrdinalIgnoreCase))
 {
-    app.Logger.LogWarning(
-        "Persephone's Sentinel läuft im Modus AuthMode=LocalTrusted (nur für vertrauenswürdiges lokales LAN / Entwicklung).");
+    throw new InvalidOperationException(
+        $"Nicht unterstützter Sicherheitsmodus Sentinel:Security:AuthMode='{authMode}'. " +
+        "Bis zur Authentifizierungs-Implementierung in Meilenstein 7 ist ausschließlich 'LocalTrusted' (für lokales LAN/Entwicklung) zulässig.");
 }
+
+app.Logger.LogWarning(
+    "Persephone's Sentinel läuft im Modus AuthMode=LocalTrusted (nur für vertrauenswürdiges lokales LAN / Entwicklung).");
 
 var applyMigrations = app.Configuration.GetValue("Sentinel:Database:ApplyMigrationsOnStartup", true);
 await DependencyInjection.InitializeDatabaseAsync(app.Services, applyMigrations);
@@ -52,7 +56,12 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors("SentinelDefault");
 
-app.MapOpenApi();
+var openApiEnabled = app.Environment.IsDevelopment()
+    || app.Configuration.GetValue("Sentinel:OpenApi:Enabled", false);
+if (openApiEnabled)
+{
+    app.MapOpenApi();
+}
 
 app.MapGet("/health", () => Results.Ok(new
 {

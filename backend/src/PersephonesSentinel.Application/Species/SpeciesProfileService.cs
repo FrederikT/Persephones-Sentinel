@@ -56,7 +56,7 @@ public sealed class SpeciesProfileService
         var updated = 0;
 
         // Track profiles within this batch case-insensitively to prevent duplicate inserts / UNIQUE violations.
-        var batchByBotanicalName = new Dictionary<string, (SpeciesProfile Entity, bool IsNew)>(
+        var batchByBotanicalName = new Dictionary<string, SpeciesProfile>(
             StringComparer.OrdinalIgnoreCase);
 
         foreach (var item in request.Profiles)
@@ -74,7 +74,7 @@ public sealed class SpeciesProfileService
 
             if (batchByBotanicalName.TryGetValue(normalizedName, out var inBatch))
             {
-                inBatch.Entity.UpdateFromImport(
+                inBatch.UpdateFromImport(
                     item.CommonNameDe,
                     item.MoisturePreference,
                     item.RecommendedCheckIntervalDays,
@@ -107,7 +107,7 @@ public sealed class SpeciesProfileService
                     nowUtc);
 
                 await _repository.AddAsync(profile, cancellationToken);
-                batchByBotanicalName[normalizedName] = (profile, true);
+                batchByBotanicalName[normalizedName] = profile;
                 created++;
             }
             else
@@ -125,7 +125,7 @@ public sealed class SpeciesProfileService
                     item.UncertaintyNotes,
                     nowUtc);
 
-                batchByBotanicalName[normalizedName] = (existing, false);
+                batchByBotanicalName[normalizedName] = existing;
                 updated++;
             }
         }
@@ -133,7 +133,7 @@ public sealed class SpeciesProfileService
         await _repository.SaveChangesAsync(cancellationToken);
 
         var resultProfiles = batchByBotanicalName.Values
-            .Select(entry => Map(entry.Entity))
+            .Select(Map)
             .ToList();
 
         return new ImportSpeciesProfilesResult(created, updated, resultProfiles);

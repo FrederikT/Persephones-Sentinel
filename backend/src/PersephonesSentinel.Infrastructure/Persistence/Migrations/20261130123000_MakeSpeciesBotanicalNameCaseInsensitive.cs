@@ -8,15 +8,29 @@ public partial class MakeSpeciesBotanicalNameCaseInsensitive : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.Sql("DROP INDEX IF EXISTS \"IX_SpeciesProfiles_BotanicalName\";");
-        migrationBuilder.Sql(
-            "CREATE UNIQUE INDEX \"IX_SpeciesProfiles_BotanicalName\" ON \"SpeciesProfiles\" (\"BotanicalName\" COLLATE NOCASE);");
+        migrationBuilder.AlterColumn<string>(
+            name: "BotanicalName",
+            table: "SpeciesProfiles",
+            type: "TEXT",
+            maxLength: 140,
+            nullable: false,
+            collation: "NOCASE",
+            oldClrType: typeof(string),
+            oldType: "TEXT",
+            oldMaxLength: 140);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.Sql("DROP INDEX IF EXISTS \"IX_SpeciesProfiles_BotanicalName\";");
-        migrationBuilder.Sql(
-            "CREATE UNIQUE INDEX \"IX_SpeciesProfiles_BotanicalName\" ON \"SpeciesProfiles\" (\"BotanicalName\");");
+        migrationBuilder.AlterColumn<string>(
+            name: "BotanicalName",
+            table: "SpeciesProfiles",
+            type: "TEXT",
+            maxLength: 140,
+            nullable: false,
+            oldClrType: typeof(string),
+            oldType: "TEXT",
+            oldMaxLength: 140,
+            oldCollation: "NOCASE");
     }
 }

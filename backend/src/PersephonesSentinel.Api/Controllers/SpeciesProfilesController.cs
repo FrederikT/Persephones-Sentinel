@@ -36,6 +36,7 @@ public sealed class SpeciesProfilesController : ControllerBase
     }
 
     [HttpPost("import")]
+    [RequestSizeLimit(2 * 1024 * 1024)]
     [ProducesResponseType<ImportSpeciesProfilesResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ImportSpeciesProfilesResult>> Import(
