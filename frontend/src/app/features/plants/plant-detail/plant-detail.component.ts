@@ -7,8 +7,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  CareEvent,
   PlantDetail,
   formatActionLabel,
+  formatCareEventTypeLabel,
   formatGrowthPhaseLabel,
   formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
@@ -16,6 +18,10 @@ import {
   formatSubstrateLabel
 } from '../../../core/models/plant.models';
 import { PlantApiService } from '../../../core/services/plant-api.service';
+import {
+  CareEventDialogComponent,
+  CareEventDialogResult
+} from '../care-event-dialog/care-event-dialog.component';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
 import { ProfileOverrideDialogComponent } from '../profile-override-dialog/profile-override-dialog.component';
 import { WateringDialogComponent } from '../watering-dialog/watering-dialog.component';
@@ -90,6 +96,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         <div class="ps-assessment-box">
           <strong>Einschätzung ({{ p.assessment.dataBasisLabel }}):</strong>
           <p>{{ p.assessment.recommendationReason }}</p>
+          @if (p.assessment.fertilizingStatusNote) {
+            <p class="ps-assessment-box__fert">
+              <mat-icon aria-hidden="true">eco</mat-icon>
+              {{ p.assessment.fertilizingStatusNote }}
+            </p>
+          }
           <p class="ps-assessment-box__hint">
             <mat-icon aria-hidden="true">info</mat-icon>
             {{ formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
@@ -102,7 +114,11 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               <mat-icon>water_drop</mat-icon>
               Jetzt gegossen
             </button>
-            <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openWateringDialog(p)">
+            <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openCareEventDialog(p)">
+              <mat-icon>event_note</mat-icon>
+              Pflege / Düngen / Umtopfen
+            </button>
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="openWateringDialog(p)">
               <mat-icon>schedule</mat-icon>
               Gießen mit Details
             </button>
@@ -254,16 +270,41 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           } @else {
             <ul class="ps-history-list">
               @for (event of p.careEvents; track event.id) {
-                <li class="ps-history-item">
+                <li class="ps-history-item" [class.ps-history-item--cancelled]="event.isCancelled">
                   <div class="ps-history-item__head">
-                    <strong>Gießen</strong>
+                    <strong>
+                      {{ formatCareEventType(event.eventType, event.customEventLabel) }}
+                      @if (event.isCancelled) {
+                        <span class="ps-badge ps-badge--archived">Storniert</span>
+                      }
+                    </strong>
                     <span>{{ event.occurredAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
                   </div>
                   @if (event.waterAmountMl) {
                     <span class="ps-history-item__amount">{{ event.waterAmountMl }} ml</span>
                   }
+                  @if (event.fertilizerName || event.dosageText) {
+                    <span class="ps-history-item__amount">
+                      {{ event.fertilizerName || 'Dünger' }}{{ event.dosageText ? ' · ' + event.dosageText : '' }}
+                    </span>
+                  }
+                  @if (event.eventType === 'Repotting' && event.repottingPreFertilized) {
+                    <span class="ps-history-item__amount">
+                      Vorgedüngtes Substrat{{ event.preFertilizedDurationWeeks ? ' (' + event.preFertilizedDurationWeeks + ' Wo.)' : '' }}
+                    </span>
+                  }
                   @if (event.notes) {
                     <p class="ps-history-item__notes">{{ event.notes }}</p>
+                  }
+                  @if (!event.isCancelled) {
+                    <div class="ps-history-item__actions">
+                      <button mat-button type="button" [disabled]="busy()" (click)="openCareEventDialog(p, event)">
+                        Korrigieren
+                      </button>
+                      <button mat-button type="button" [disabled]="busy()" (click)="cancelEvent(event)">
+                        Stornieren
+                      </button>
+                    </div>
                   }
                 </li>
               }
@@ -345,6 +386,21 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
       p {
         margin: 0.25rem 0 0;
+      }
+    }
+
+    .ps-assessment-box__fert {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ps-brand);
+
+      mat-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
       }
     }
 
@@ -430,6 +486,17 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
       padding: 0.7rem 0.85rem;
       border: 1px solid var(--ps-border);
       border-radius: var(--ps-radius-sm);
+
+      &--cancelled {
+        opacity: 0.6;
+        text-decoration: line-through;
+      }
+    }
+
+    .ps-history-item__actions {
+      display: flex;
+      gap: 0.35rem;
+      margin-top: 0.35rem;
     }
 
     .ps-history-item__head {
@@ -468,6 +535,7 @@ export class PlantDetailComponent implements OnInit {
   readonly formatSubstrate = formatSubstrateLabel;
   readonly formatMoisture = formatMoistureStatusLabel;
   readonly formatAction = formatActionLabel;
+  readonly formatCareEventType = formatCareEventTypeLabel;
   readonly formatSensorSuitability = formatSensorSuitabilityLabel;
   readonly formatMoisturePreference = formatMoisturePreferenceLabel;
   readonly formatGrowthPhase = formatGrowthPhaseLabel;
@@ -522,7 +590,69 @@ export class PlantDetailComponent implements OnInit {
       });
   }
 
+  openCareEventDialog(plant: PlantDetail, existingEvent?: CareEvent): void {
+    if (this.busy()) {
+      return;
+    }
+
+    const ref = this.dialog.open(CareEventDialogComponent, {
+      data: { plantLabel: plant.primaryLabel, event: existingEvent }
+    });
+
+    ref.afterClosed().subscribe((result: CareEventDialogResult | undefined) => {
+      if (!result) {
+        return;
+      }
+
+      this.busy.set(true);
+      const req$ =
+        result.mode === 'edit'
+          ? this.api.updateCareEvent(result.eventId, result.payload)
+          : this.api.recordCareEvent(plant.id, result.payload);
+
+      req$.subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.snackBar.open(
+            result.mode === 'edit' ? 'Pflegeereignis korrigiert.' : 'Pflegeereignis gespeichert.',
+            'OK',
+            { duration: 3000 }
+          );
+          this.loadPlant();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Pflegeereignis konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
+  }
+
+  cancelEvent(event: CareEvent): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.cancelCareEvent(event.id, 'Manuell storniert').subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.snackBar.open('Pflegeereignis wurde storniert.', 'OK', { duration: 3000 });
+        this.loadPlant();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Stornierung fehlgeschlagen.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
   openWateringDialog(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
     const ref = this.dialog.open(WateringDialogComponent, {
       data: { plantLabel: plant.primaryLabel }
     });
@@ -532,12 +662,15 @@ export class PlantDetailComponent implements OnInit {
         return;
       }
 
+      this.busy.set(true);
       this.api.recordWatering(plant.id, payload).subscribe({
         next: () => {
+          this.busy.set(false);
           this.snackBar.open('Gießereignis gespeichert.', 'OK', { duration: 3000 });
           this.loadPlant();
         },
         error: (err) => {
+          this.busy.set(false);
           const detail = err?.error?.detail ?? 'Gießereignis konnte nicht gespeichert werden.';
           this.snackBar.open(detail, 'OK', { duration: 4500 });
         }
@@ -546,6 +679,10 @@ export class PlantDetailComponent implements OnInit {
   }
 
   openOverrideDialog(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
     const ref = this.dialog.open(ProfileOverrideDialogComponent, {
       data: { plant }
     });
@@ -555,12 +692,15 @@ export class PlantDetailComponent implements OnInit {
         return;
       }
 
+      this.busy.set(true);
       this.api.updateProfileOverride(plant.id, payload).subscribe({
         next: (updated) => {
+          this.busy.set(false);
           this.plant.set(updated);
           this.snackBar.open('Individuelle Profilanpassung gespeichert.', 'OK', { duration: 3000 });
         },
         error: (err) => {
+          this.busy.set(false);
           const detail = err?.error?.detail ?? 'Anpassung konnte nicht gespeichert werden.';
           this.snackBar.open(detail, 'OK', { duration: 4500 });
         }
@@ -569,6 +709,10 @@ export class PlantDetailComponent implements OnInit {
   }
 
   openEditDialog(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
     const ref = this.dialog.open(PlantFormDialogComponent, {
       width: 'min(620px, 94vw)',
       data: { plant }
@@ -579,12 +723,15 @@ export class PlantDetailComponent implements OnInit {
         return;
       }
 
+      this.busy.set(true);
       this.api.updatePlant(plant.id, payload).subscribe({
         next: (updated) => {
+          this.busy.set(false);
           this.plant.set(updated);
           this.snackBar.open('Pflanze aktualisiert.', 'OK', { duration: 3000 });
         },
         error: (err) => {
+          this.busy.set(false);
           const detail = err?.error?.detail ?? 'Änderungen konnten nicht gespeichert werden.';
           this.snackBar.open(detail, 'OK', { duration: 4500 });
         }

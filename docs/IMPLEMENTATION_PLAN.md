@@ -80,7 +80,7 @@ PersephonesSentinel/
   - `PS-UI-007`
   - Geschäftsregeln: `PS-RU-008`, `PS-RU-009`, `PS-RU-015`
 - **Verknüpfte Qualitätsszenarien:** `QS-04`
-- **Status:** Offen
+- **Status:** Umgesetzt (`Fertilizer`-Bibliothek, `CareEventService` für Düngen/Umtopfen mit vorgedüngtem Substrat/Rückschnitt/Korrektur/Storno, atomare Sammelaktionen mit Vorschau & individuellen Abweichungen, Migration `AddMilestone3FertilizersAndCareEvents`, 38 Backend-Tests & 6 Frontend-Tests bestanden)
 
 ---
 

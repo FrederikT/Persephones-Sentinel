@@ -39,6 +39,76 @@ export type MoisturePreference =
 
 export type GrowthPhase = 'Unknown' | 'ActiveGrowth' | 'Dormant';
 
+export type FertilizerType = 'Liquid' | 'SlowRelease' | 'Organic' | 'Foliar' | 'Other';
+
+export interface Fertilizer {
+  id: string;
+  name: string;
+  type: FertilizerType;
+  npkRatio: string | null;
+  effectDurationDays: number | null;
+  dosageGuidance: string | null;
+  notes: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface UpsertFertilizerRequest {
+  name: string;
+  type: FertilizerType;
+  npkRatio: string | null;
+  effectDurationDays: number | null;
+  dosageGuidance: string | null;
+  notes: string | null;
+}
+
+export interface CreateCareEventRequest {
+  eventType: CareEventType;
+  occurredAtUtc: string | null;
+  waterAmountMl?: number | null;
+  fertilizerId?: string | null;
+  dosageText?: string | null;
+  repottingPreFertilized?: boolean | null;
+  preFertilizedDurationWeeks?: number | null;
+  newSubstrateType?: SubstrateType | null;
+  customEventLabel?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateCareEventRequest {
+  occurredAtUtc: string;
+  waterAmountMl?: number | null;
+  fertilizerId?: string | null;
+  dosageText?: string | null;
+  repottingPreFertilized?: boolean | null;
+  preFertilizedDurationWeeks?: number | null;
+  newSubstrateType?: SubstrateType | null;
+  customEventLabel?: string | null;
+  notes?: string | null;
+}
+
+export interface BulkCareEventItemRequest {
+  plantId: string;
+  waterAmountMl?: number | null;
+  fertilizerId?: string | null;
+  dosageText?: string | null;
+  notes?: string | null;
+}
+
+export interface BulkCareEventsRequest {
+  eventType: CareEventType;
+  occurredAtUtc: string | null;
+  defaultFertilizerId: string | null;
+  defaultDosageText: string | null;
+  defaultNotes: string | null;
+  items: BulkCareEventItemRequest[];
+}
+
+export interface BulkCareEventsResult {
+  createdCount: number;
+  events: CareEvent[];
+}
+
 export interface SpeciesProfile {
   id: string;
   botanicalName: string;
@@ -157,6 +227,9 @@ export interface PlantCareAssessment {
   recommendationReason: string;
   lastWateredAtUtc: string | null;
   daysSinceLastWatering: number | null;
+  lastFertilizedAtUtc: string | null;
+  lastRepottedAtUtc: string | null;
+  fertilizingStatusNote: string | null;
   substrateSensorSuitability: SensorSuitability;
   effectiveProfile: EffectiveProfileGuidance;
   containerConflict: ContainerConflict | null;
@@ -165,11 +238,23 @@ export interface PlantCareAssessment {
 export interface CareEvent {
   id: string;
   plantId: string;
+  containerId: string | null;
   eventType: CareEventType;
+  customEventLabel: string | null;
   occurredAtUtc: string;
   recordedAtUtc: string;
+  updatedAtUtc: string | null;
   waterAmountMl: number | null;
+  fertilizerId: string | null;
+  fertilizerName: string | null;
+  dosageText: string | null;
+  repottingPreFertilized: boolean | null;
+  preFertilizedDurationWeeks: number | null;
+  newSubstrateType: SubstrateType | null;
   notes: string | null;
+  isCancelled: boolean;
+  cancelledAtUtc: string | null;
+  cancellationReason: string | null;
 }
 
 export interface PlantSummary {
@@ -244,6 +329,38 @@ export const GROWTH_PHASE_OPTIONS: ReadonlyArray<{ value: GrowthPhase; label: st
   { value: 'ActiveGrowth', label: 'Aktive Wachstumsphase' },
   { value: 'Dormant', label: 'Ruhephase' }
 ];
+
+export const FERTILIZER_TYPE_OPTIONS: ReadonlyArray<{ value: FertilizerType; label: string }> = [
+  { value: 'Liquid', label: 'Flüssigdünger' },
+  { value: 'SlowRelease', label: 'Langzeitdünger' },
+  { value: 'Organic', label: 'Organischer Dünger' },
+  { value: 'Foliar', label: 'Blattdünger' },
+  { value: 'Other', label: 'Sonstiger Dünger' }
+];
+
+export function formatFertilizerTypeLabel(type: FertilizerType): string {
+  return FERTILIZER_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? 'Sonstiger Dünger';
+}
+
+export function formatCareEventTypeLabel(type: CareEventType, customLabel?: string | null): string {
+  if (customLabel?.trim()) {
+    return customLabel.trim();
+  }
+  switch (type) {
+    case 'Watering':
+      return 'Gießen';
+    case 'Fertilizing':
+      return 'Düngen';
+    case 'Repotting':
+      return 'Umtopfen';
+    case 'Pruning':
+      return 'Rückschnitt';
+    case 'ManualCheck':
+      return 'Manuelle Kontrolle';
+    default:
+      return 'Pflegenotiz';
+  }
+}
 
 export function formatSubstrateLabel(type: SubstrateType | null | undefined): string {
   if (!type) {

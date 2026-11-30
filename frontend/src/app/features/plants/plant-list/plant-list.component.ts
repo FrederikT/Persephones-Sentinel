@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +21,7 @@ import {
   formatSubstrateLabel
 } from '../../../core/models/plant.models';
 import { PlantApiService } from '../../../core/services/plant-api.service';
+import { BulkCareDialogComponent } from '../bulk-care-dialog/bulk-care-dialog.component';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
 
 @Component({
@@ -30,6 +32,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
     FormsModule,
     RouterLink,
     MatButtonModule,
+    MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
     MatIconModule,
@@ -81,6 +84,26 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       </mat-slide-toggle>
     </section>
 
+    @if (selectedCount() > 0) {
+      <section class="ps-bulk-bar ps-card" aria-label="Sammelaktion">
+        <span><strong>{{ selectedCount() }}</strong> Pflanzen ausgewählt</span>
+        <div class="ps-bulk-bar__actions">
+          <button mat-flat-button color="primary" type="button" [disabled]="bulkSubmitting()" (click)="openBulkDialog()">
+            <mat-icon>checklist</mat-icon>
+            {{ bulkSubmitting() ? 'Speichert…' : 'Sammelaktion starten' }}
+          </button>
+          <button mat-button type="button" (click)="clearSelection()">Auswahl aufheben</button>
+        </div>
+      </section>
+    } @else if (activeVisiblePlants().length > 1) {
+      <div class="ps-select-all-row">
+        <button mat-button type="button" (click)="selectAllVisible()">
+          <mat-icon>select_all</mat-icon>
+          Alle sichtbaren ({{ activeVisiblePlants().length }}) für Sammelaktion auswählen
+        </button>
+      </div>
+    }
+
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
@@ -93,7 +116,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
         <mat-spinner diameter="36" />
         <p>Pflanzen werden geladen…</p>
       </div>
-    } @else if (plants().length === 0) {
+    } @else if (!errorMessage() && plants().length === 0) {
       <div class="ps-state-box ps-card">
         <mat-icon class="ps-state-box__icon" aria-hidden="true">yard</mat-icon>
         <h2>Noch keine Pflanzen gefunden</h2>
@@ -102,18 +125,26 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
           Erste Pflanze anlegen
         </button>
       </div>
-    } @else {
+    } @else if (plants().length > 0) {
       <div class="ps-plant-grid">
         @for (plant of plants(); track plant.id) {
           <article class="ps-plant-card ps-card" [class.ps-plant-card--archived]="plant.isArchived">
             <div class="ps-plant-card__head">
-              <div>
-                <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__title">
-                  {{ plant.primaryLabel }}
-                </a>
-                @if (plant.secondaryLabel) {
-                  <p class="ps-plant-card__secondary">{{ plant.secondaryLabel }}</p>
+              <div class="ps-plant-card__title-wrap">
+                @if (!plant.isArchived) {
+                  <mat-checkbox
+                    [checked]="isSelected(plant.id)"
+                    (change)="toggleSelection(plant.id, $event.checked)"
+                    [aria-label]="'Pflanze ' + plant.primaryLabel + ' für Sammelaktion auswählen'" />
                 }
+                <div>
+                  <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__title">
+                    {{ plant.primaryLabel }}
+                  </a>
+                  @if (plant.secondaryLabel) {
+                    <p class="ps-plant-card__secondary">{{ plant.secondaryLabel }}</p>
+                  }
+                </div>
               </div>
 
               @if (plant.isArchived) {
@@ -271,6 +302,32 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       gap: 0.5rem;
     }
 
+    .ps-plant-card__title-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+
+    .ps-bulk-bar {
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .ps-bulk-bar__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .ps-select-all-row {
+      margin-bottom: 0.5rem;
+    }
+
     .ps-plant-card__title {
       font-size: 1.15rem;
       font-weight: 700;
@@ -360,6 +417,8 @@ export class PlantListComponent implements OnInit {
   readonly loading = signal<boolean>(true);
   readonly errorMessage = signal<string | null>(null);
   readonly wateringPlantId = signal<string | null>(null);
+  readonly bulkSubmitting = signal<boolean>(false);
+  readonly selectedIds = signal<Set<string>>(new Set());
 
   readonly searchTerm = signal<string>('');
   readonly selectedLocation = signal<string>('');
@@ -429,6 +488,71 @@ export class PlantListComponent implements OnInit {
   onIncludeArchivedChange(value: boolean): void {
     this.includeArchived.set(value);
     this.loadPlants();
+  }
+
+  activeVisiblePlants(): PlantSummary[] {
+    return this.plants().filter((p) => !p.isArchived);
+  }
+
+  selectedCount(): number {
+    return this.selectedIds().size;
+  }
+
+  isSelected(id: string): boolean {
+    return this.selectedIds().has(id);
+  }
+
+  toggleSelection(id: string, checked: boolean): void {
+    const next = new Set(this.selectedIds());
+    if (checked) {
+      next.add(id);
+    } else {
+      next.delete(id);
+    }
+    this.selectedIds.set(next);
+  }
+
+  selectAllVisible(): void {
+    this.selectedIds.set(new Set(this.activeVisiblePlants().map((p) => p.id)));
+  }
+
+  clearSelection(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  openBulkDialog(): void {
+    const selectedPlants = this.plants().filter((p) => !p.isArchived && this.selectedIds().has(p.id));
+    if (selectedPlants.length === 0 || this.bulkSubmitting()) {
+      return;
+    }
+
+    const ref = this.dialog.open(BulkCareDialogComponent, {
+      width: 'min(680px, 95vw)',
+      data: { plants: selectedPlants }
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.bulkSubmitting.set(true);
+      this.api.recordBulkCareEvents(payload).subscribe({
+        next: (res) => {
+          this.bulkSubmitting.set(false);
+          this.clearSelection();
+          this.snackBar.open(`Sammelaktion für ${res.createdCount} Pflanzen gespeichert.`, 'OK', {
+            duration: 3500
+          });
+          this.loadPlants();
+        },
+        error: (err) => {
+          this.bulkSubmitting.set(false);
+          const detail = err?.error?.detail ?? 'Sammelaktion konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
   }
 
   openCreateDialog(): void {

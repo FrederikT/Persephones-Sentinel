@@ -2,7 +2,7 @@
 
 **Persephone's Sentinel** ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Bodenfeuchtigkeitssensor-Unterstützung. Sie verbindet Pflanzenverwaltung, Pflegeprotokolle, manuelle Kontrollen und vorsichtige, nachvollziehbare Pflegeempfehlungen – ohne fehlende Messwerte als Scheingenauigkeit auszugeben.
 
-> **Projektstatus:** Meilenstein 1 & 2 (sensorlose Pflanzenverwaltung, manuelles Gießprotokoll, lokale Artprofile + JSON-Import, individuelle Profilüberschreibungen, Standorthistorie & gemeinsame Pflanzgefäße mit Konflikterkennung) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Projektstatus:** Meilenstein 1–3 (sensorlose Pflanzenverwaltung, lokale Artprofile + JSON-Import, individuelle Profilüberschreibungen, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, erweiterte Pflegeereignisse inkl. Korrektur/Storno & Sammelaktionen) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ---
 

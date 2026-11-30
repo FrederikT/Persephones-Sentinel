@@ -34,6 +34,9 @@ import { ThemeService } from './core/services/theme.service';
           <a mat-button routerLink="/containers" routerLinkActive="ps-nav__link--active">
             Gefäße
           </a>
+          <a mat-button routerLink="/fertilizers" routerLinkActive="ps-nav__link--active">
+            Dünger
+          </a>
         </nav>
 
         <div class="ps-header__actions">

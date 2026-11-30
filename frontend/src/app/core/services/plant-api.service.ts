@@ -2,7 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  BulkCareEventsRequest,
+  BulkCareEventsResult,
   CareEvent,
+  CreateCareEventRequest,
+  Fertilizer,
   ImportSpeciesProfileItem,
   ImportSpeciesProfilesResult,
   PlantContainer,
@@ -10,8 +14,10 @@ import {
   PlantSummary,
   RecordWateringRequest,
   SpeciesProfile,
+  UpdateCareEventRequest,
   UpdatePlantProfileOverrideRequest,
   UpsertContainerRequest,
+  UpsertFertilizerRequest,
   UpsertPlantRequest
 } from '../models/plant.models';
 
@@ -103,6 +109,49 @@ export class PlantApiService {
   }
 
   updateContainer(id: string, request: UpsertContainerRequest): Observable<PlantContainer> {
-    return this.http.put<PlantContainer>(`/api/v1/containers/${id}`, request);
+    return this.http.put<PlantContainer>(
+      `/api/v1/containers/${encodeURIComponent(id)}`,
+      request
+    );
+  }
+
+  listFertilizers(): Observable<Fertilizer[]> {
+    return this.http.get<Fertilizer[]>('/api/v1/fertilizers');
+  }
+
+  createFertilizer(request: UpsertFertilizerRequest): Observable<Fertilizer> {
+    return this.http.post<Fertilizer>('/api/v1/fertilizers', request);
+  }
+
+  updateFertilizer(id: string, request: UpsertFertilizerRequest): Observable<Fertilizer> {
+    return this.http.put<Fertilizer>(
+      `/api/v1/fertilizers/${encodeURIComponent(id)}`,
+      request
+    );
+  }
+
+  recordCareEvent(plantId: string, request: CreateCareEventRequest): Observable<CareEvent> {
+    return this.http.post<CareEvent>(
+      `${this.baseUrl}/${encodeURIComponent(plantId)}/care-events`,
+      request
+    );
+  }
+
+  updateCareEvent(careEventId: string, request: UpdateCareEventRequest): Observable<CareEvent> {
+    return this.http.put<CareEvent>(
+      `/api/v1/care-events/${encodeURIComponent(careEventId)}`,
+      request
+    );
+  }
+
+  cancelCareEvent(careEventId: string, reason?: string | null): Observable<CareEvent> {
+    return this.http.post<CareEvent>(
+      `/api/v1/care-events/${encodeURIComponent(careEventId)}/cancel`,
+      { reason: reason ?? null }
+    );
+  }
+
+  recordBulkCareEvents(request: BulkCareEventsRequest): Observable<BulkCareEventsResult> {
+    return this.http.post<BulkCareEventsResult>('/api/v1/care-events/bulk', request);
   }
 }

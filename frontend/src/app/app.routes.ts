@@ -26,6 +26,12 @@ export const routes: Routes = [
     title: "Pflanzgefäße – Persephone's Sentinel"
   },
   {
+    path: 'fertilizers',
+    loadComponent: () =>
+      import('./features/fertilizers/fertilizer-list.component').then((m) => m.FertilizerListComponent),
+    title: "Düngerbibliothek – Persephone's Sentinel"
+  },
+  {
     path: '**',
     redirectTo: ''
   }

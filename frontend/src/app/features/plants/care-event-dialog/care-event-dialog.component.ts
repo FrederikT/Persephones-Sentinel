@@ -1,0 +1,260 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import {
+  CareEvent,
+  CareEventType,
+  CreateCareEventRequest,
+  Fertilizer,
+  SUBSTRATE_OPTIONS,
+  SubstrateType,
+  UpdateCareEventRequest
+} from '../../../core/models/plant.models';
+import { PlantApiService } from '../../../core/services/plant-api.service';
+
+export interface CareEventDialogData {
+  plantLabel: string;
+  event?: CareEvent;
+}
+
+export type CareEventDialogResult =
+  | { mode: 'create'; payload: CreateCareEventRequest }
+  | { mode: 'edit'; eventId: string; payload: UpdateCareEventRequest };
+
+function toLocalDateTimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+@Component({
+  selector: 'ps-care-event-dialog',
+  standalone: true,
+  imports: [
+    ReactiveFormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatCheckboxModule,
+    MatButtonModule
+  ],
+  template: `
+    <h2 mat-dialog-title>
+      {{ isEdit ? 'Pflegeereignis korrigieren' : 'Pflegeereignis protokollieren' }}
+    </h2>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <mat-dialog-content class="ps-care-form">
+        <p class="ps-care-form__intro">
+          Für <strong>{{ data.plantLabel }}</strong>. Mengen, Dosierungen und Notizen sind optional; rückwirkende Zeitpunkte sind möglich.
+        </p>
+
+        @if (!isEdit) {
+          <mat-form-field appearance="outline">
+            <mat-label>Ereignistyp</mat-label>
+            <mat-select formControlName="eventType">
+              <mat-option value="Watering">Gießen</mat-option>
+              <mat-option value="Fertilizing">Düngen</mat-option>
+              <mat-option value="Repotting">Umtopfen</mat-option>
+              <mat-option value="Pruning">Rückschnitt</mat-option>
+              <mat-option value="Note">Freies Ereignis / Notiz</mat-option>
+            </mat-select>
+          </mat-form-field>
+        }
+
+        <mat-form-field appearance="outline">
+          <mat-label>Zeitpunkt</mat-label>
+          <input matInput type="datetime-local" formControlName="occurredAtLocal" />
+        </mat-form-field>
+
+        @if (currentType === 'Watering') {
+          <mat-form-field appearance="outline">
+            <mat-label>Gießmenge in ml (optional)</mat-label>
+            <input matInput type="number" step="1" min="1" max="50000" formControlName="waterAmountMl" placeholder="z. B. 250" />
+          </mat-form-field>
+        }
+
+        @if (currentType === 'Fertilizing') {
+          <mat-form-field appearance="outline">
+            <mat-label>Verwendeter Dünger (optional)</mat-label>
+            <mat-select formControlName="fertilizerId">
+              <mat-option [value]="null">Kein Dünger aus Bibliothek gewählt</mat-option>
+              @for (f of fertilizers(); track f.id) {
+                <mat-option [value]="f.id">{{ f.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Dosierung / Konzentration (optional)</mat-label>
+            <input matInput formControlName="dosageText" placeholder="z. B. halbe Dosierung, 5 ml / L" maxlength="120" />
+          </mat-form-field>
+        }
+
+        @if (currentType === 'Repotting') {
+          <mat-form-field appearance="outline">
+            <mat-label>Neues Substrat (optional)</mat-label>
+            <mat-select formControlName="newSubstrateType">
+              <mat-option [value]="null">Unverändert / nicht angeben</mat-option>
+              @for (opt of substrateOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-checkbox formControlName="repottingPreFertilized">
+            Neues Substrat ist vorgedüngt
+          </mat-checkbox>
+
+          @if (form.controls.repottingPreFertilized.value) {
+            <mat-form-field appearance="outline">
+              <mat-label>Vordüngungsdauer in Wochen (optional, 1–52)</mat-label>
+              <input matInput type="number" step="1" min="1" max="52" formControlName="preFertilizedDurationWeeks" placeholder="z. B. 4 oder 6" />
+            </mat-form-field>
+          }
+        }
+
+        @if (currentType === 'Note') {
+          <mat-form-field appearance="outline">
+            <mat-label>Bezeichnung (optional)</mat-label>
+            <input matInput formControlName="customEventLabel" placeholder="z. B. Blätter abgeduscht" maxlength="80" />
+          </mat-form-field>
+        }
+
+        <mat-form-field appearance="outline">
+          <mat-label>Notiz (optional)</mat-label>
+          <textarea matInput formControlName="notes" rows="2" maxlength="2000"></textarea>
+        </mat-form-field>
+      </mat-dialog-content>
+
+      <mat-dialog-actions align="end">
+        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
+          {{ isEdit ? 'Korrektur speichern' : 'Ereignis speichern' }}
+        </button>
+      </mat-dialog-actions>
+    </form>
+  `,
+  styles: [`
+    .ps-care-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: min(460px, 86vw);
+    }
+
+    .ps-care-form__intro {
+      margin: 0 0 0.4rem;
+      font-size: 0.9rem;
+      color: var(--ps-text-muted);
+    }
+  `]
+})
+export class CareEventDialogComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly api = inject(PlantApiService);
+  private readonly dialogRef = inject(MatDialogRef<CareEventDialogComponent, CareEventDialogResult>);
+  readonly data = inject<CareEventDialogData>(MAT_DIALOG_DATA);
+
+  readonly isEdit = Boolean(this.data.event);
+  readonly substrateOptions = SUBSTRATE_OPTIONS;
+  readonly fertilizers = signal<Fertilizer[]>([]);
+
+  readonly form = this.fb.group({
+    eventType: [this.data.event?.eventType ?? ('Fertilizing' as CareEventType), Validators.required],
+    occurredAtLocal: [
+      toLocalDateTimeInputValue(this.data.event ? new Date(this.data.event.occurredAtUtc) : new Date()),
+      Validators.required
+    ],
+    waterAmountMl: [
+      this.data.event?.waterAmountMl ?? (null as number | null),
+      [Validators.min(1), Validators.max(50000)]
+    ],
+    fertilizerId: [this.data.event?.fertilizerId ?? (null as string | null)],
+    dosageText: [this.data.event?.dosageText ?? ''],
+    repottingPreFertilized: [Boolean(this.data.event?.repottingPreFertilized)],
+    preFertilizedDurationWeeks: [
+      this.data.event?.preFertilizedDurationWeeks ?? (null as number | null),
+      [Validators.min(1), Validators.max(52)]
+    ],
+    newSubstrateType: [this.data.event?.newSubstrateType ?? (null as SubstrateType | null)],
+    customEventLabel: [this.data.event?.customEventLabel ?? ''],
+    notes: [this.data.event?.notes ?? '']
+  });
+
+  get currentType(): CareEventType {
+    return this.form.controls.eventType.value ?? 'Watering';
+  }
+
+  ngOnInit(): void {
+    this.api.listFertilizers().subscribe({
+      next: (list) => this.fertilizers.set(list),
+      error: () => {
+        // Non-blocking
+      }
+    });
+  }
+
+  submit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.form.getRawValue();
+    const occurredAtUtc = new Date(raw.occurredAtLocal!).toISOString();
+    const waterAmountMl = this.parseOptionalInt(raw.waterAmountMl);
+    const preFertWeeks = this.parseOptionalInt(raw.preFertilizedDurationWeeks);
+
+    if (this.isEdit && this.data.event) {
+      this.dialogRef.close({
+        mode: 'edit',
+        eventId: this.data.event.id,
+        payload: {
+          occurredAtUtc,
+          waterAmountMl: this.currentType === 'Watering' ? waterAmountMl : null,
+          fertilizerId: this.currentType === 'Fertilizing' ? raw.fertilizerId ?? null : null,
+          dosageText: this.currentType === 'Fertilizing' ? raw.dosageText?.trim() || null : null,
+          repottingPreFertilized:
+            this.currentType === 'Repotting' ? Boolean(raw.repottingPreFertilized) : null,
+          preFertilizedDurationWeeks:
+            this.currentType === 'Repotting' && raw.repottingPreFertilized ? preFertWeeks : null,
+          newSubstrateType: this.currentType === 'Repotting' ? raw.newSubstrateType ?? null : null,
+          customEventLabel: this.currentType === 'Note' ? raw.customEventLabel?.trim() || null : null,
+          notes: raw.notes?.trim() || null
+        }
+      });
+      return;
+    }
+
+    this.dialogRef.close({
+      mode: 'create',
+      payload: {
+        eventType: this.currentType,
+        occurredAtUtc,
+        waterAmountMl: this.currentType === 'Watering' ? waterAmountMl : null,
+        fertilizerId: this.currentType === 'Fertilizing' ? raw.fertilizerId ?? null : null,
+        dosageText: this.currentType === 'Fertilizing' ? raw.dosageText?.trim() || null : null,
+        repottingPreFertilized:
+          this.currentType === 'Repotting' ? Boolean(raw.repottingPreFertilized) : null,
+        preFertilizedDurationWeeks:
+          this.currentType === 'Repotting' && raw.repottingPreFertilized ? preFertWeeks : null,
+        newSubstrateType: this.currentType === 'Repotting' ? raw.newSubstrateType ?? null : null,
+        customEventLabel: this.currentType === 'Note' ? raw.customEventLabel?.trim() || null : null,
+        notes: raw.notes?.trim() || null
+      }
+    });
+  }
+
+  private parseOptionalInt(value: number | null | undefined): number | null {
+    if (value === null || value === undefined || String(value) === '') {
+      return null;
+    }
+    return Number(value);
+  }
+}

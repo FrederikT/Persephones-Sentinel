@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatActionLabel,
+  formatCareEventTypeLabel,
+  formatFertilizerTypeLabel,
   formatGrowthPhaseLabel,
   formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
@@ -27,5 +29,11 @@ describe('plant.models formatting helpers', () => {
     expect(formatMoisturePreferenceLabel('DryBetweenWaterings')).toContain('abtrocknen');
     expect(formatMoisturePreferenceLabel('Unknown')).toBe('Unbekannt');
     expect(formatGrowthPhaseLabel('ActiveGrowth')).toContain('Wachstumsphase');
+  });
+
+  it('maps care event types and fertilizer types cleanly', () => {
+    expect(formatCareEventTypeLabel('Repotting')).toBe('Umtopfen');
+    expect(formatCareEventTypeLabel('Note', 'Blätter abgeduscht')).toBe('Blätter abgeduscht');
+    expect(formatFertilizerTypeLabel('SlowRelease')).toBe('Langzeitdünger');
   });
 });
