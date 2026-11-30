@@ -7,6 +7,7 @@ public sealed class ManualCheck
 {
     public const int MaxCheckMethodLength = 200;
     public const int MaxNotesLength = 1000;
+    public static readonly DateTimeOffset MinObservedAtUtc = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(5);
 
     private ManualCheck()
@@ -47,6 +48,11 @@ public sealed class ManualCheck
 
         var recorded = recordedAtUtc.ToUniversalTime();
         var observed = (observedAtUtc ?? recorded).ToUniversalTime();
+        if (observed < MinObservedAtUtc)
+        {
+            throw new DomainValidationException("Der Kontrollzeitpunkt ist ungültig.");
+        }
+
         if (observed > recorded.Add(MaxFutureSkew))
         {
             throw new DomainValidationException(

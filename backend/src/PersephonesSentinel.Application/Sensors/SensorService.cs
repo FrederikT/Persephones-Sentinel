@@ -37,9 +37,15 @@ public sealed class SensorService
     {
         var sensors = await _sensorRepository.ListAsync(includeInactive, cancellationToken);
         var nowUtc = _clock.UtcNow;
+        var sensorIds = sensors.Select(s => s.Id).ToList();
+        var latestBySensor = await _sensorRepository.GetLatestMeasurementsBySensorIdsAsync(sensorIds, cancellationToken);
 
         return sensors
-            .Select(s => MapSummary(s, nowUtc))
+            .Select(s =>
+            {
+                latestBySensor.TryGetValue(s.Id, out var latest);
+                return MapSummary(s, latest.Moisture, latest.Battery, nowUtc);
+            })
             .OrderByDescending(s => s.IsActive)
             .ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -49,7 +55,9 @@ public sealed class SensorService
     {
         var sensor = await GetRequiredSensorAsync(id, cancellationToken);
         var recent = await _sensorRepository.GetRecentMeasurementsAsync(sensor.Id, 50, cancellationToken);
-        return MapDetail(sensor, recent, _clock.UtcNow);
+        var latestMap = await _sensorRepository.GetLatestMeasurementsBySensorIdsAsync([sensor.Id], cancellationToken);
+        latestMap.TryGetValue(sensor.Id, out var latest);
+        return MapDetail(sensor, recent, latest.Moisture, latest.Battery, _clock.UtcNow);
     }
 
     public async Task<SensorDetailDto> CreateAsync(
@@ -80,7 +88,7 @@ public sealed class SensorService
         await _sensorRepository.AddAsync(sensor, cancellationToken);
         await _sensorRepository.SaveChangesAsync(cancellationToken);
 
-        return MapDetail(sensor, [], _clock.UtcNow);
+        return MapDetail(sensor, [], null, null, _clock.UtcNow);
     }
 
     public async Task<SensorDetailDto> UpdateAsync(
@@ -98,8 +106,7 @@ public sealed class SensorService
 
         await _sensorRepository.SaveChangesAsync(cancellationToken);
 
-        var recent = await _sensorRepository.GetRecentMeasurementsAsync(sensor.Id, 50, cancellationToken);
-        return MapDetail(sensor, recent, _clock.UtcNow);
+        return await GetByIdAsync(sensor.Id, cancellationToken);
     }
 
     public async Task<SensorDetailDto> AssignAsync(
@@ -143,21 +150,36 @@ public sealed class SensorService
             }
         }
 
-        var effectiveFromUtc = (request.AssignedFromUtc ?? _clock.UtcNow).ToUniversalTime();
+        var nowUtc = _clock.UtcNow;
+        var effectiveFromUtc = (request.AssignedFromUtc ?? nowUtc).ToUniversalTime();
+        if (effectiveFromUtc < SensorAssignment.MinAssignedFromUtc || effectiveFromUtc > nowUtc.Add(MaxFutureSkew))
+        {
+            throw new DomainValidationException("Der Zuordnungszeitpunkt ist ungültig oder liegt in der Zukunft.");
+        }
 
-        // Close any active assignment currently held by this sensor.
         foreach (var activeAssignment in sensor.Assignments.Where(a => a.IsActive))
         {
+            if (effectiveFromUtc < activeAssignment.AssignedFromUtc)
+            {
+                throw new DomainValidationException(
+                    "Der neue Zuordnungszeitpunkt darf nicht vor dem Beginn der aktuell aktiven Zuordnung liegen.");
+            }
+
             activeAssignment.Close(effectiveFromUtc);
         }
 
-        // Close any active assignment currently pointing to the same target plant/container (sensor replacement, QS-03).
         var existingTargetAssignments = await _sensorRepository.GetActiveAssignmentsForTargetAsync(
             hasPlant ? request.PlantId : null,
             hasContainer ? request.ContainerId : null,
             cancellationToken);
         foreach (var existingTarget in existingTargetAssignments)
         {
+            if (effectiveFromUtc < existingTarget.AssignedFromUtc)
+            {
+                throw new DomainValidationException(
+                    "Der neue Zuordnungszeitpunkt darf nicht vor dem Beginn der bestehenden Ziel-Zuordnung liegen.");
+            }
+
             existingTarget.Close(effectiveFromUtc);
         }
 
@@ -171,9 +193,7 @@ public sealed class SensorService
         await _sensorRepository.AddAssignmentAsync(assignment, cancellationToken);
         await _sensorRepository.SaveChangesAsync(cancellationToken);
 
-        var reloaded = await GetRequiredSensorAsync(sensor.Id, cancellationToken);
-        var recent = await _sensorRepository.GetRecentMeasurementsAsync(sensor.Id, 50, cancellationToken);
-        return MapDetail(reloaded, recent, _clock.UtcNow);
+        return await GetByIdAsync(sensor.Id, cancellationToken);
     }
 
     public async Task<SensorDetailDto> UnassignAsync(Guid sensorId, CancellationToken cancellationToken)
@@ -188,9 +208,7 @@ public sealed class SensorService
 
         await _sensorRepository.SaveChangesAsync(cancellationToken);
 
-        var reloaded = await GetRequiredSensorAsync(sensor.Id, cancellationToken);
-        var recent = await _sensorRepository.GetRecentMeasurementsAsync(sensor.Id, 50, cancellationToken);
-        return MapDetail(reloaded, recent, nowUtc);
+        return await GetByIdAsync(sensor.Id, cancellationToken);
     }
 
     public async Task<SensorDetailDto> AddCalibrationAsync(
@@ -201,10 +219,20 @@ public sealed class SensorService
         var sensor = await GetRequiredSensorAsync(sensorId, cancellationToken);
         var nowUtc = _clock.UtcNow;
         var validFromUtc = (request.ValidFromUtc ?? nowUtc).ToUniversalTime();
+        if (validFromUtc < SensorCalibration.MinValidFromUtc || validFromUtc > nowUtc.Add(MaxFutureSkew))
+        {
+            throw new DomainValidationException("Der Kalibrierungszeitpunkt ist ungültig oder liegt in der Zukunft.");
+        }
 
         // Versioned calibration: close previous active calibration without modifying any raw measurements (PS-SE-006, QS-03).
         foreach (var activeCalibration in sensor.Calibrations.Where(c => c.IsActive))
         {
+            if (validFromUtc < activeCalibration.ValidFromUtc)
+            {
+                throw new DomainValidationException(
+                    "Der neue Kalibrierungszeitpunkt darf nicht vor der aktuell aktiven Kalibrierung liegen.");
+            }
+
             activeCalibration.Close(validFromUtc);
         }
 
@@ -220,9 +248,7 @@ public sealed class SensorService
         await _sensorRepository.AddCalibrationAsync(calibration, cancellationToken);
         await _sensorRepository.SaveChangesAsync(cancellationToken);
 
-        var reloaded = await GetRequiredSensorAsync(sensor.Id, cancellationToken);
-        var recent = await _sensorRepository.GetRecentMeasurementsAsync(sensor.Id, 50, cancellationToken);
-        return MapDetail(reloaded, recent, nowUtc);
+        return await GetByIdAsync(sensor.Id, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MeasurementDto>> GetMeasurementsAsync(
@@ -260,15 +286,48 @@ public sealed class SensorService
         }
 
         var nowUtc = _clock.UtcNow;
-        var sensorCache = new Dictionary<string, Sensor?>(StringComparer.OrdinalIgnoreCase);
-        var batchSeen = new Dictionary<(Guid SensorId, DateTimeOffset ObservedAtUtc, string MetricType), Measurement>();
+
+        // Batch-prefetch all referenced sensors and candidate existing measurements to avoid N+1 queries.
+        var candidateDeviceIds = request.Readings
+            .Where(r => r is not null && !string.IsNullOrWhiteSpace(r.ExternalDeviceId))
+            .Select(r => r!.ExternalDeviceId!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var sensorsByDeviceId = await _sensorRepository.GetByExternalIdsAsync(
+            normalizedSource,
+            candidateDeviceIds,
+            cancellationToken);
+
+        var matchedSensorIds = sensorsByDeviceId.Values.Select(s => s.Id).Distinct().ToList();
+        var candidateTimestamps = request.Readings
+            .Where(r => r?.ObservedAtUtc is not null && r.ObservedAtUtc.Value.ToUniversalTime() >= Measurement.MinObservedAtUtc)
+            .Select(r => r!.ObservedAtUtc!.Value.ToUniversalTime())
+            .Distinct()
+            .ToList();
+
+        var existingMeasurements = await _sensorRepository.FindMeasurementsBatchAsync(
+            matchedSensorIds,
+            candidateTimestamps,
+            cancellationToken);
+
+        var batchSeen = new Dictionary<(Guid SensorId, DateTimeOffset ObservedAtUtc, string MetricType), Measurement>(
+            existingMeasurements);
 
         var results = new List<SensorIngestItemResultDto>(request.Readings.Count);
         int accepted = 0, duplicates = 0, ignored = 0, conflicts = 0, rejected = 0, unknownSensors = 0;
+        var anySensorMutated = false;
 
         for (var i = 0; i < request.Readings.Count; i++)
         {
             var item = request.Readings[i];
+            if (item is null)
+            {
+                rejected++;
+                results.Add(new(i, string.Empty, string.Empty, "rejected", "Leerer Messwerteintrag (null)."));
+                continue;
+            }
+
             var deviceId = (item.ExternalDeviceId ?? string.Empty).Trim();
             var metric = (item.Metric ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -286,10 +345,10 @@ public sealed class SensorService
                 continue;
             }
 
-            if (!double.IsFinite(item.Value))
+            if (!item.Value.HasValue || !double.IsFinite(item.Value.Value))
             {
                 rejected++;
-                results.Add(new(i, deviceId, metric, "rejected", "Messwert (value) muss endlich sein."));
+                results.Add(new(i, deviceId, metric, "rejected", "Fehlender oder nicht endlicher Messwert (value)."));
                 continue;
             }
 
@@ -300,11 +359,38 @@ public sealed class SensorService
                 continue;
             }
 
-            var observedAtUtc = item.ObservedAtUtc.ToUniversalTime();
+            if (!item.ObservedAtUtc.HasValue)
+            {
+                rejected++;
+                results.Add(new(i, deviceId, metric, "rejected", "Fehlender Messzeitpunkt (observedAtUtc)."));
+                continue;
+            }
+
+            var observedAtUtc = item.ObservedAtUtc.Value.ToUniversalTime();
+            if (observedAtUtc < Measurement.MinObservedAtUtc)
+            {
+                rejected++;
+                results.Add(new(i, deviceId, metric, "rejected", "Ungültiger Messzeitpunkt (observedAtUtc)."));
+                continue;
+            }
+
             if (observedAtUtc > nowUtc.Add(MaxFutureSkew))
             {
                 rejected++;
                 results.Add(new(i, deviceId, metric, "rejected", "Messzeitpunkt liegt mehr als 5 Minuten in der Zukunft."));
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.ExternalReadingId)
+                && item.ExternalReadingId.Trim().Length > Measurement.MaxExternalReadingIdLength)
+            {
+                rejected++;
+                results.Add(new(
+                    i,
+                    deviceId,
+                    metric,
+                    "rejected",
+                    $"externalReadingId darf höchstens {Measurement.MaxExternalReadingIdLength} Zeichen lang sein."));
                 continue;
             }
 
@@ -329,7 +415,6 @@ public sealed class SensorService
                 continue;
             }
 
-            // Room climate & combo-sensor metrics are accepted in the contract and ignored cleanly in V1.0.
             if (Measurement.IgnoredInteropMetrics.Contains(metric))
             {
                 ignored++;
@@ -349,13 +434,7 @@ public sealed class SensorService
                 continue;
             }
 
-            if (!sensorCache.TryGetValue(deviceId, out var sensor))
-            {
-                sensor = await _sensorRepository.GetByExternalIdAsync(normalizedSource, deviceId, cancellationToken);
-                sensorCache[deviceId] = sensor;
-            }
-
-            if (sensor is null)
+            if (!sensorsByDeviceId.TryGetValue(deviceId, out var sensor))
             {
                 unknownSensors++;
                 results.Add(new(
@@ -367,28 +446,19 @@ public sealed class SensorService
                 continue;
             }
 
-            // Always record sensor contact/availability when a registered sensor reports.
-            sensor.RecordContact(observedAtUtc, availability, nowUtc);
-
             var key = (sensor.Id, observedAtUtc, metric);
-            if (!batchSeen.TryGetValue(key, out var existingMeasurement))
+            if (batchSeen.TryGetValue(key, out var existingMeasurement))
             {
-                existingMeasurement = await _sensorRepository.FindMeasurementAsync(
-                    sensor.Id,
-                    observedAtUtc,
-                    metric,
-                    cancellationToken);
-            }
-
-            if (existingMeasurement is not null)
-            {
-                if (existingMeasurement.IsExactDuplicateOf(item.Value, item.Unit, valueKind))
+                if (existingMeasurement.IsExactDuplicateOf(item.Value.Value, item.Unit, valueKind))
                 {
+                    sensor.RecordContact(observedAtUtc, availability, nowUtc);
+                    anySensorMutated = true;
                     duplicates++;
                     results.Add(new(i, deviceId, metric, "duplicate", null));
                 }
                 else
                 {
+                    // Do NOT mutate sensor contact/availability state on conflicting measurements.
                     conflicts++;
                     results.Add(new(
                         i,
@@ -401,12 +471,15 @@ public sealed class SensorService
                 continue;
             }
 
+            sensor.RecordContact(observedAtUtc, availability, nowUtc);
+            anySensorMutated = true;
+
             var measurement = Measurement.Create(
                 sensor.Id,
                 observedAtUtc,
                 nowUtc,
                 metric,
-                item.Value,
+                item.Value.Value,
                 item.Unit,
                 valueKind,
                 quality,
@@ -418,7 +491,7 @@ public sealed class SensorService
             results.Add(new(i, deviceId, metric, "accepted", null));
         }
 
-        if (accepted > 0 || sensorCache.Values.Any(s => s is not null))
+        if (accepted > 0 || anySensorMutated)
         {
             await _sensorRepository.SaveChangesAsync(cancellationToken);
         }
@@ -546,7 +619,11 @@ public sealed class SensorService
             : SensorFreshness.Current;
     }
 
-    public static SensorSummaryDto MapSummary(Sensor sensor, DateTimeOffset nowUtc)
+    public static SensorSummaryDto MapSummary(
+        Sensor sensor,
+        Measurement? latestMoisture,
+        Measurement? latestBattery,
+        DateTimeOffset nowUtc)
     {
         var activeAssignment = sensor.Assignments
             .Where(a => a.IsActive)
@@ -556,18 +633,6 @@ public sealed class SensorService
         var activeCalibration = sensor.Calibrations
             .Where(c => c.IsActive)
             .OrderByDescending(c => c.ValidFromUtc)
-            .FirstOrDefault();
-
-        var latestMoisture = sensor.Measurements
-            .Where(m => m.MetricType == Measurement.MetricSoilMoisture)
-            .OrderByDescending(m => m.ObservedAtUtc)
-            .ThenByDescending(m => m.ReceivedAtUtc)
-            .FirstOrDefault();
-
-        var latestBattery = sensor.Measurements
-            .Where(m => m.MetricType == Measurement.MetricBattery)
-            .OrderByDescending(m => m.ObservedAtUtc)
-            .ThenByDescending(m => m.ReceivedAtUtc)
             .FirstOrDefault();
 
         return new SensorSummaryDto(
@@ -590,6 +655,8 @@ public sealed class SensorService
     private static SensorDetailDto MapDetail(
         Sensor sensor,
         IReadOnlyList<Measurement> recentMeasurements,
+        Measurement? latestMoisture,
+        Measurement? latestBattery,
         DateTimeOffset nowUtc)
     {
         var assignments = sensor.Assignments
@@ -601,12 +668,6 @@ public sealed class SensorService
             .OrderByDescending(c => c.ValidFromUtc)
             .Select(MapCalibration)
             .ToList();
-
-        var latestMoisture = recentMeasurements
-            .Where(m => m.MetricType == Measurement.MetricSoilMoisture)
-            .OrderByDescending(m => m.ObservedAtUtc)
-            .ThenByDescending(m => m.ReceivedAtUtc)
-            .FirstOrDefault();
 
         return new SensorDetailDto(
             sensor.Id,
@@ -623,6 +684,8 @@ public sealed class SensorService
             sensor.UpdatedAtUtc,
             assignments.FirstOrDefault(a => a.IsActive),
             calibrations.FirstOrDefault(c => c.IsActive),
+            latestMoisture is not null ? MapMeasurement(latestMoisture) : null,
+            latestBattery is not null ? MapMeasurement(latestBattery) : null,
             assignments,
             calibrations,
             recentMeasurements.Select(MapMeasurement).ToList());

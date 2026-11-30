@@ -141,9 +141,11 @@ curl -X POST https://sentinel.example.local/api/v1/sensors/readings \
 
 ### 4.4 Beispielantwort (`200 OK`)
 
+Beispielantwort für Payload 4.2 (1 `soil_moisture` akzeptiert, 2 Raumklima-Werte ignoriert):
+
 ```json
 {
-  "accepted": 2,
+  "accepted": 1,
   "duplicates": 0,
   "ignored": 2,
   "conflicts": 0,
@@ -162,7 +164,14 @@ curl -X POST https://sentinel.example.local/api/v1/sensors/readings \
       "externalDeviceId": "0x00158d0000000001",
       "metric": "air_temperature",
       "outcome": "ignored",
-      "reason": "Metric 'air_temperature' is reserved for future room-climate interoperability and not stored in V1.0."
+      "reason": "Messgröße 'air_temperature' ist für zukünftige Raumklima-Interoperabilität reserviert und wird in V1.0 nicht gespeichert."
+    },
+    {
+      "index": 2,
+      "externalDeviceId": "0x00158d0000000001",
+      "metric": "illuminance",
+      "outcome": "ignored",
+      "reason": "Messgröße 'illuminance' ist für zukünftige Raumklima-Interoperabilität reserviert und wird in V1.0 nicht gespeichert."
     }
   ]
 }

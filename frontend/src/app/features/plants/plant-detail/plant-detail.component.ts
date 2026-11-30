@@ -79,7 +79,11 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           </div>
 
           <div class="ps-detail-hero__badges">
-            <span class="ps-badge ps-badge--unknown">
+            <span
+              class="ps-badge"
+              [class.ps-badge--unknown]="p.assessment.moistureStatus === 'Unknown'"
+              [class.ps-badge--check]="p.assessment.moistureStatus === 'Dry' || p.assessment.moistureStatus === 'TooWet'"
+              [class.ps-badge--ok]="p.assessment.moistureStatus === 'Optimal' || p.assessment.moistureStatus === 'Moist' || p.assessment.moistureStatus === 'SlightlyMoist'">
               {{ formatMoisture(p.assessment.moistureStatus) }}
             </span>
             @if (p.isArchived) {
@@ -87,7 +91,7 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             } @else {
               <span
                 class="ps-badge"
-                [class.ps-badge--check]="p.assessment.recommendedAction === 'CheckMoisture'"
+                [class.ps-badge--check]="p.assessment.recommendedAction === 'CheckMoisture' || p.assessment.recommendedAction === 'Water' || p.assessment.recommendedAction === 'HoldWatering'"
                 [class.ps-badge--ok]="p.assessment.recommendedAction === 'None'">
                 {{ formatAction(p.assessment.recommendedAction) }}
               </span>
@@ -114,6 +118,10 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               Sensor „{{ sensor.displayName }}“: {{ formatSensorFreshness(p.assessment.sensorFreshness) }}
               @if (p.assessment.latestMoistureRawValue !== null) {
                 · Rohwert {{ p.assessment.latestMoistureRawValue }} {{ p.assessment.latestMoistureUnit }}
+              }
+              · {{ p.assessment.isSensorCalibrated ? 'kalibriert' : 'unkalibriert' }}
+              @if (p.assessment.moistureObservedAtUtc) {
+                · Stand {{ p.assessment.moistureObservedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
               }
             </p>
           }
@@ -275,6 +283,31 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               </div>
             }
           </dl>
+        </section>
+
+        <section class="ps-card ps-detail-section">
+          <h2>Manuelle Feuchtigkeitskontrollen ({{ p.manualChecks.length }})</h2>
+
+          @if (p.manualChecks.length === 0) {
+            <p class="ps-empty-history">Noch keine manuellen Feuchtigkeitskontrollen dokumentiert.</p>
+          } @else {
+            <ul class="ps-history-list">
+              @for (check of p.manualChecks; track check.id) {
+                <li class="ps-history-item">
+                  <div class="ps-history-item__head">
+                    <strong>{{ formatMoisture(check.moistureStatus) }}</strong>
+                    <span>{{ check.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
+                  </div>
+                  @if (check.checkMethod) {
+                    <span class="ps-history-item__amount">{{ check.checkMethod }}</span>
+                  }
+                  @if (check.notes) {
+                    <p class="ps-history-item__notes">{{ check.notes }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          }
         </section>
 
         <section class="ps-card ps-detail-section">

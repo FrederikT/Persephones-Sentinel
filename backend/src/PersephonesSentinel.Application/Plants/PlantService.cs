@@ -259,7 +259,12 @@ public sealed class PlantService
             return plantCheck;
         }
 
-        return plantCheck.ObservedAtUtc >= containerCheck.ObservedAtUtc ? plantCheck : containerCheck;
+        if (plantCheck.ObservedAtUtc != containerCheck.ObservedAtUtc)
+        {
+            return plantCheck.ObservedAtUtc > containerCheck.ObservedAtUtc ? plantCheck : containerCheck;
+        }
+
+        return plantCheck.RecordedAtUtc >= containerCheck.RecordedAtUtc ? plantCheck : containerCheck;
     }
 
     private static ActiveSensorSnapshot? ResolveActiveSensor(
@@ -394,6 +399,15 @@ public sealed class PlantService
         SensorSummaryDto? activeSensorDto = null;
         if (activeSensor is not null)
         {
+            var scopedMoisture = activeSensor.LatestMoistureMeasurement is not null
+                && activeSensor.LatestMoistureMeasurement.ObservedAtUtc >= activeSensor.Assignment.AssignedFromUtc
+                ? activeSensor.LatestMoistureMeasurement
+                : null;
+            var scopedBattery = activeSensor.LatestBatteryMeasurement is not null
+                && activeSensor.LatestBatteryMeasurement.ObservedAtUtc >= activeSensor.Assignment.AssignedFromUtc
+                ? activeSensor.LatestBatteryMeasurement
+                : null;
+
             activeSensorDto = new SensorSummaryDto(
                 activeSensor.Sensor.Id,
                 activeSensor.Sensor.SourceSystem,
@@ -407,8 +421,8 @@ public sealed class PlantService
                 activeSensor.Sensor.IsActive,
                 SensorService.MapAssignment(activeSensor.Assignment),
                 activeSensor.ActiveCalibration is not null ? SensorService.MapCalibration(activeSensor.ActiveCalibration) : null,
-                activeSensor.LatestMoistureMeasurement is not null ? SensorService.MapMeasurement(activeSensor.LatestMoistureMeasurement) : null,
-                activeSensor.LatestBatteryMeasurement is not null ? SensorService.MapMeasurement(activeSensor.LatestBatteryMeasurement) : null);
+                scopedMoisture is not null ? SensorService.MapMeasurement(scopedMoisture) : null,
+                scopedBattery is not null ? SensorService.MapMeasurement(scopedBattery) : null);
         }
 
         return new PlantDetailDto(

@@ -93,7 +93,7 @@ PersephonesSentinel/
   - `PS-SC-001` bis `PS-SC-004` (Ingest-Absicherung vorab in M4 gemäß ADR 0006)
   - Geschäftsregeln: `PS-RU-003`, `PS-RU-004`, `PS-RU-005`
 - **Verknüpfte Qualitätsszenarien:** `QS-01`, `QS-03`, `QS-10`
-- **Status:** In Arbeit
+- **Status:** Umgesetzt (`ManualCheck`, `Sensor`, `SensorAssignment`, `SensorCalibration`, `Measurement`, ADR 0006 HTTP-JSON-Ingest v1.0 mit Fail-Closed-API-Key-Auth, Retention-Pruning, Migration `AddMilestone4ManualChecksAndSensors`, Sensor-UI & manuelle Kontroll-UI)
 
 ---
 

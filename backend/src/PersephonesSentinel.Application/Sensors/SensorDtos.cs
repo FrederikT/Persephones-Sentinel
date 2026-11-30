@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using PersephonesSentinel.Domain.Enums;
 
 namespace PersephonesSentinel.Application.Sensors;
@@ -23,8 +24,8 @@ public sealed record AssignSensorRequest(
 
 public sealed record CreateSensorCalibrationRequest(
     SubstrateType SubstrateType,
-    double DryRawValue,
-    double WetRawValue,
+    [property: JsonRequired] double DryRawValue,
+    [property: JsonRequired] double WetRawValue,
     DateTimeOffset? ValidFromUtc,
     string? Notes);
 
@@ -94,6 +95,8 @@ public sealed record SensorDetailDto(
     DateTimeOffset UpdatedAtUtc,
     SensorAssignmentDto? ActiveAssignment,
     SensorCalibrationDto? ActiveCalibration,
+    MeasurementDto? LatestMoistureMeasurement,
+    MeasurementDto? LatestBatteryMeasurement,
     IReadOnlyList<SensorAssignmentDto> Assignments,
     IReadOnlyList<SensorCalibrationDto> Calibrations,
     IReadOnlyList<MeasurementDto> RecentMeasurements);
@@ -103,15 +106,15 @@ public sealed record SensorDetailDto(
 public sealed record SensorIngestRequest(
     string SchemaVersion,
     string SourceSystem,
-    IReadOnlyList<SensorIngestReadingItem> Readings);
+    IReadOnlyList<SensorIngestReadingItem?> Readings);
 
 public sealed record SensorIngestReadingItem(
-    string ExternalDeviceId,
-    DateTimeOffset ObservedAtUtc,
-    string Metric,
-    double Value,
-    string Unit,
-    string ValueKind,
+    string? ExternalDeviceId,
+    DateTimeOffset? ObservedAtUtc,
+    string? Metric,
+    double? Value,
+    string? Unit,
+    string? ValueKind,
     string? Quality = null,
     string? Availability = null,
     string? ExternalReadingId = null);

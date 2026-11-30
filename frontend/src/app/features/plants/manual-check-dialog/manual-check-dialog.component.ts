@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -15,6 +15,24 @@ export interface ManualCheckDialogData {
   plantId: string;
   plantLabel: string;
   recommendedCheckMethod: string | null;
+}
+
+function notInFutureValidator(control: AbstractControl): ValidationErrors | null {
+  const raw = String(control.value ?? '').trim();
+  if (!raw) {
+    return null;
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return { invalidDate: true };
+  }
+
+  if (parsed.getTime() > Date.now() + 5 * 60 * 1000) {
+    return { futureDate: true };
+  }
+
+  return null;
 }
 
 @Component({
@@ -49,12 +67,23 @@ export interface ManualCheckDialogData {
         </mat-form-field>
 
         <mat-form-field appearance="outline">
+          <mat-label>Kontrollzeitpunkt (optional, Standard: jetzt)</mat-label>
+          <input matInput type="datetime-local" formControlName="observedAtLocal" />
+          @if (form.controls.observedAtLocal.hasError('futureDate')) {
+            <mat-error>Der Kontrollzeitpunkt darf nicht in der Zukunft liegen.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
           <mat-label>Verwendete Kontrollmethode (optional)</mat-label>
           <input
             matInput
             formControlName="checkMethod"
             maxlength="200"
             placeholder="z. B. Fingerprobe, Topfgewicht, Wurzelfarbe" />
+          @if (form.controls.checkMethod.hasError('maxlength')) {
+            <mat-error>Maximal 200 Zeichen erlaubt.</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
@@ -104,7 +133,11 @@ export class ManualCheckDialogComponent {
 
   readonly form = this.fb.nonNullable.group({
     moistureStatus: ['SlightlyMoist' as MoistureStatus, Validators.required],
-    checkMethod: [this.data.recommendedCheckMethod ?? '', Validators.maxLength(200)],
+    observedAtLocal: ['', notInFutureValidator],
+    checkMethod: [
+      (this.data.recommendedCheckMethod ?? '').trim().slice(0, 200),
+      Validators.maxLength(200)
+    ],
     notes: ['', Validators.maxLength(1000)]
   });
 
@@ -114,11 +147,15 @@ export class ManualCheckDialogComponent {
     }
 
     const v = this.form.getRawValue();
+    const observedAtUtc = v.observedAtLocal.trim()
+      ? new Date(v.observedAtLocal.trim()).toISOString()
+      : null;
+
     this.dialogRef.close({
       plantId: this.data.plantId,
       containerId: null,
       moistureStatus: v.moistureStatus,
-      observedAtUtc: null,
+      observedAtUtc,
       checkMethod: v.checkMethod.trim() || null,
       notes: v.notes.trim() || null
     });

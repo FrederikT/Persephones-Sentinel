@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
+using PersephonesSentinel.Api.Filters;
 using PersephonesSentinel.Api.Middleware;
 using PersephonesSentinel.Infrastructure;
 
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
+builder.Services.AddScoped<SensorIngestAuthorizationFilter>();
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

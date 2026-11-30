@@ -9,6 +9,7 @@ public sealed class Measurement
     public const int MaxUnitLength = 24;
     public const int MaxExternalReadingIdLength = 128;
     public const double DuplicateTolerance = 1e-6;
+    public static readonly DateTimeOffset MinObservedAtUtc = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public const string MetricSoilMoisture = "soil_moisture";
     public const string MetricBattery = "battery";
@@ -57,6 +58,12 @@ public sealed class Measurement
         if (sensorId == Guid.Empty)
         {
             throw new DomainValidationException("Sensor-ID darf nicht leer sein.");
+        }
+
+        var utcObserved = observedAtUtc.ToUniversalTime();
+        if (utcObserved < MinObservedAtUtc)
+        {
+            throw new DomainValidationException("Der Messzeitpunkt ist ungültig.");
         }
 
         if (string.IsNullOrWhiteSpace(metricType))

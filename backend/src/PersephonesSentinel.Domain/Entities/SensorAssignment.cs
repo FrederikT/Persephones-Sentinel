@@ -5,6 +5,7 @@ namespace PersephonesSentinel.Domain.Entities;
 public sealed class SensorAssignment
 {
     public const int MaxNotesLength = 500;
+    public static readonly DateTimeOffset MinAssignedFromUtc = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private SensorAssignment()
     {
@@ -39,6 +40,12 @@ public sealed class SensorAssignment
         {
             throw new DomainValidationException(
                 "Eine Sensorzuordnung muss genau einer Pflanze oder einem gemeinsamen Pflanzgefäß gelten.");
+        }
+
+        var utcFrom = assignedFromUtc.ToUniversalTime();
+        if (utcFrom < MinAssignedFromUtc)
+        {
+            throw new DomainValidationException("Der Zuordnungszeitpunkt ist ungültig.");
         }
 
         string? normalizedNotes = null;

@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using PersephonesSentinel.Api.Filters;
 using PersephonesSentinel.Application.Sensors;
+using PersephonesSentinel.Domain.Entities;
 
 namespace PersephonesSentinel.Api.Controllers;
 
@@ -9,22 +9,14 @@ namespace PersephonesSentinel.Api.Controllers;
 [Route("api/v1/sensors")]
 public sealed class SensorsController : ControllerBase
 {
-    public const string ApiKeyHeaderName = "X-Api-Key";
-
     private readonly SensorService _service;
-    private readonly SensorOptions _options;
-    private readonly IHostEnvironment _environment;
     private readonly ILogger<SensorsController> _logger;
 
     public SensorsController(
         SensorService service,
-        SensorOptions options,
-        IHostEnvironment environment,
         ILogger<SensorsController> logger)
     {
         _service = service;
-        _options = options;
-        _environment = environment;
         _logger = logger;
     }
 
@@ -137,9 +129,10 @@ public sealed class SensorsController : ControllerBase
 
     /// <summary>
     /// Language-neutral, versioned HTTP/JSON sensor reading ingest endpoint (ADR 0006, schema v1.0).
-    /// Disabled by default; when enabled, requires X-Api-Key authentication unless explicitly opted out in Development.
+    /// Disabled by default; when enabled, requires X-Api-Key authentication BEFORE model binding.
     /// </summary>
     [HttpPost("readings")]
+    [ServiceFilter(typeof(SensorIngestAuthorizationFilter))]
     [RequestSizeLimit(256 * 1024)]
     [ProducesResponseType(typeof(SensorIngestResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -150,81 +143,16 @@ public sealed class SensorsController : ControllerBase
         [FromBody] SensorIngestRequest request,
         CancellationToken cancellationToken = default)
     {
-        var authError = ValidateIngestAccess();
-        if (authError is not null)
-        {
-            return authError;
-        }
-
         var response = await _service.IngestReadingsAsync(request, cancellationToken);
         if (response.Conflicts > 0)
         {
+            var normalizedSource = Sensor.NormalizeSourceSystem(request.SourceSystem);
             _logger.LogWarning(
                 "Sensor-Ingest von {SourceSystem} enthielt {ConflictCount} widersprüchliche Messwerte (bestehende Rohwerte unverändert).",
-                request.SourceSystem,
+                normalizedSource,
                 response.Conflicts);
         }
 
         return Ok(response);
-    }
-
-    private ActionResult? ValidateIngestAccess()
-    {
-        var cfg = _options;
-        if (!cfg.IngestEnabled)
-        {
-            return Problem(
-                title: "Sensor-Ingest deaktiviert",
-                detail: "Der optionale Sensor-Ingest-Endpunkt ist deaktiviert (Sentinel:Sensors:IngestEnabled=false).",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-
-        if (cfg.AllowUnauthenticatedIngest && _environment.IsDevelopment())
-        {
-            return null;
-        }
-
-        var configuredKey = cfg.IngestApiKey?.Trim();
-        if (string.IsNullOrEmpty(configuredKey) || configuredKey.Length < SensorOptions.MinApiKeyLength)
-        {
-            return Problem(
-                title: "Sensor-Ingest nicht sicher konfiguriert",
-                detail: $"Sensor-Ingest ist aktiviert, aber Sentinel:Sensors:IngestApiKey fehlt oder ist kürzer als {SensorOptions.MinApiKeyLength} Zeichen.",
-                statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
-
-        if (!Request.Headers.TryGetValue(ApiKeyHeaderName, out var headerValues)
-            || string.IsNullOrWhiteSpace(headerValues.ToString()))
-        {
-            return Problem(
-                title: "Authentifizierung erforderlich",
-                detail: $"Der Header '{ApiKeyHeaderName}' fehlt.",
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        var providedKey = headerValues.ToString().Trim();
-        if (!FixedTimeEqualsUtf8(providedKey, configuredKey))
-        {
-            return Problem(
-                title: "Ungültiger API-Key",
-                detail: "Der übermittelte Sensor-Ingest-API-Key ist ungültig.",
-                statusCode: StatusCodes.Status403Forbidden);
-        }
-
-        return null;
-    }
-
-    private static bool FixedTimeEqualsUtf8(string left, string right)
-    {
-        var leftBytes = Encoding.UTF8.GetBytes(left);
-        var rightBytes = Encoding.UTF8.GetBytes(right);
-        if (leftBytes.Length != rightBytes.Length)
-        {
-            // Perform a dummy constant-time comparison to avoid early return timing differences.
-            CryptographicOperations.FixedTimeEquals(rightBytes, rightBytes);
-            return false;
-        }
-
-        return CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 }

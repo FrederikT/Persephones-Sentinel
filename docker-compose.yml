@@ -10,6 +10,10 @@ services:
       Sentinel__Database__ApplyMigrationsOnStartup: ${Sentinel__Database__ApplyMigrationsOnStartup:-true}
       Sentinel__Security__AuthMode: ${Sentinel__Security__AuthMode:-LocalTrusted}
       Sentinel__Cors__AllowedOrigins__0: ${Sentinel__Cors__AllowedOrigins__0:-http://localhost:8080}
+      Sentinel__Sensors__IngestEnabled: ${Sentinel__Sensors__IngestEnabled:-false}
+      Sentinel__Sensors__IngestApiKey: ${Sentinel__Sensors__IngestApiKey:-}
+      Sentinel__Sensors__AllowUnauthenticatedIngest: ${Sentinel__Sensors__AllowUnauthenticatedIngest:-false}
+      Sentinel__Sensors__RetentionDays: ${Sentinel__Sensors__RetentionDays:-365}
     volumes:
       - sentinel_data:/data
     healthcheck:

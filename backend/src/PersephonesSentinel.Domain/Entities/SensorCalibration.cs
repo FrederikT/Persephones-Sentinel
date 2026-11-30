@@ -6,6 +6,7 @@ namespace PersephonesSentinel.Domain.Entities;
 public sealed class SensorCalibration
 {
     public const int MaxNotesLength = 500;
+    public static readonly DateTimeOffset MinValidFromUtc = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private const double MinSpan = 1e-6;
 
     private SensorCalibration()
@@ -48,6 +49,12 @@ public sealed class SensorCalibration
         if (Math.Abs(dryRawValue - wetRawValue) < MinSpan)
         {
             throw new DomainValidationException("Trocken- und Nass-Rohwert dürfen nicht identisch sein.");
+        }
+
+        var utcValidFrom = validFromUtc.ToUniversalTime();
+        if (utcValidFrom < MinValidFromUtc)
+        {
+            throw new DomainValidationException("Der Gültigkeitszeitpunkt der Kalibrierung ist ungültig.");
         }
 
         string? normalizedNotes = null;

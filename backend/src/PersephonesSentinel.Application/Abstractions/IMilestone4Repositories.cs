@@ -22,7 +22,14 @@ public interface ISensorRepository
 {
     Task<Sensor?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<Sensor?> GetByExternalIdAsync(string sourceSystem, string externalDeviceId, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, Sensor>> GetByExternalIdsAsync(
+        string sourceSystem,
+        IReadOnlyCollection<string> externalDeviceIds,
+        CancellationToken cancellationToken);
     Task<IReadOnlyList<Sensor>> ListAsync(bool includeInactive, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, (Measurement? Moisture, Measurement? Battery)>> GetLatestMeasurementsBySensorIdsAsync(
+        IReadOnlyCollection<Guid> sensorIds,
+        CancellationToken cancellationToken);
     Task AddAsync(Sensor sensor, CancellationToken cancellationToken);
     Task AddAssignmentAsync(SensorAssignment assignment, CancellationToken cancellationToken);
     Task AddCalibrationAsync(SensorCalibration calibration, CancellationToken cancellationToken);
@@ -34,10 +41,9 @@ public interface ISensorRepository
         IReadOnlyCollection<Guid> plantIds,
         IReadOnlyCollection<Guid> containerIds,
         CancellationToken cancellationToken);
-    Task<Measurement?> FindMeasurementAsync(
-        Guid sensorId,
-        DateTimeOffset observedAtUtc,
-        string metricType,
+    Task<IReadOnlyDictionary<(Guid SensorId, DateTimeOffset ObservedAtUtc, string MetricType), Measurement>> FindMeasurementsBatchAsync(
+        IReadOnlyCollection<Guid> sensorIds,
+        IReadOnlyCollection<DateTimeOffset> observedTimestampsUtc,
         CancellationToken cancellationToken);
     Task AddMeasurementAsync(Measurement measurement, CancellationToken cancellationToken);
     Task<IReadOnlyList<Measurement>> GetRecentMeasurementsAsync(

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Domain.Entities;
+using PersephonesSentinel.Domain.Enums;
 using PersephonesSentinel.Domain.Services;
 
 namespace PersephonesSentinel.Infrastructure.Persistence;
@@ -30,12 +31,12 @@ public sealed class ManualCheckRepository : IManualCheckRepository
             ? query.Where(m => m.PlantId == plantId || m.ContainerId == containerId.Value)
             : query.Where(m => m.PlantId == plantId);
 
-        var items = await query.ToListAsync(cancellationToken);
-        return items
+        // SQLite stores ObservedAtUtc/RecordedAtUtc as ISO-8601 UTC ("O"), which sorts chronologically in SQL.
+        return await query
             .OrderByDescending(m => m.ObservedAtUtc)
             .ThenByDescending(m => m.RecordedAtUtc)
             .Take(limit)
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, ManualCheck>> GetLatestForTargetsAsync(
@@ -43,23 +44,64 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         IReadOnlyCollection<Guid> containerIds,
         CancellationToken cancellationToken)
     {
-        if (plantIds.Count == 0 && containerIds.Count == 0)
+        var result = new Dictionary<Guid, ManualCheck>();
+
+        if (plantIds.Count > 0)
         {
-            return new Dictionary<Guid, ManualCheck>();
+            var latestPlantIds = await _dbContext.ManualChecks
+                .AsNoTracking()
+                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value))
+                .GroupBy(m => m.PlantId!.Value)
+                .Select(g => g
+                    .OrderByDescending(m => m.ObservedAtUtc)
+                    .ThenByDescending(m => m.RecordedAtUtc)
+                    .Select(m => m.Id)
+                    .First())
+                .ToListAsync(cancellationToken);
+
+            if (latestPlantIds.Count > 0)
+            {
+                var checks = await _dbContext.ManualChecks
+                    .AsNoTracking()
+                    .Where(m => latestPlantIds.Contains(m.Id))
+                    .ToListAsync(cancellationToken);
+                foreach (var check in checks)
+                {
+                    if (check.PlantId.HasValue)
+                    {
+                        result[check.PlantId.Value] = check;
+                    }
+                }
+            }
         }
 
-        var items = await _dbContext.ManualChecks
-            .AsNoTracking()
-            .Where(m =>
-                (m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value)) ||
-                (m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value)))
-            .ToListAsync(cancellationToken);
-
-        var result = new Dictionary<Guid, ManualCheck>();
-        foreach (var check in items.OrderByDescending(m => m.ObservedAtUtc).ThenByDescending(m => m.RecordedAtUtc))
+        if (containerIds.Count > 0)
         {
-            var key = check.PlantId ?? check.ContainerId!.Value;
-            result.TryAdd(key, check);
+            var latestContainerIds = await _dbContext.ManualChecks
+                .AsNoTracking()
+                .Where(m => m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value))
+                .GroupBy(m => m.ContainerId!.Value)
+                .Select(g => g
+                    .OrderByDescending(m => m.ObservedAtUtc)
+                    .ThenByDescending(m => m.RecordedAtUtc)
+                    .Select(m => m.Id)
+                    .First())
+                .ToListAsync(cancellationToken);
+
+            if (latestContainerIds.Count > 0)
+            {
+                var checks = await _dbContext.ManualChecks
+                    .AsNoTracking()
+                    .Where(m => latestContainerIds.Contains(m.Id))
+                    .ToListAsync(cancellationToken);
+                foreach (var check in checks)
+                {
+                    if (check.ContainerId.HasValue)
+                    {
+                        result[check.ContainerId.Value] = check;
+                    }
+                }
+            }
         }
 
         return result;
@@ -94,11 +136,29 @@ public sealed class SensorRepository : ISensorRepository
                 s => s.SourceSystem == sourceSystem && s.ExternalDeviceId == externalDeviceId,
                 cancellationToken);
 
+    public async Task<IReadOnlyDictionary<string, Sensor>> GetByExternalIdsAsync(
+        string sourceSystem,
+        IReadOnlyCollection<string> externalDeviceIds,
+        CancellationToken cancellationToken)
+    {
+        if (externalDeviceIds.Count == 0)
+        {
+            return new Dictionary<string, Sensor>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var sensors = await _dbContext.Sensors
+            .Where(s => s.SourceSystem == sourceSystem && externalDeviceIds.Contains(s.ExternalDeviceId))
+            .ToListAsync(cancellationToken);
+
+        return sensors.ToDictionary(s => s.ExternalDeviceId, StringComparer.OrdinalIgnoreCase);
+    }
+
     public async Task<IReadOnlyList<Sensor>> ListAsync(bool includeInactive, CancellationToken cancellationToken)
     {
         var query = _dbContext.Sensors
-            .Include(s => s.Assignments)
-            .Include(s => s.Calibrations)
+            .AsNoTracking()
+            .Include(s => s.Assignments.Where(a => a.AssignedUntilUtc == null))
+            .Include(s => s.Calibrations.Where(c => c.ValidUntilUtc == null))
             .AsSplitQuery();
 
         if (!includeInactive)
@@ -106,22 +166,29 @@ public sealed class SensorRepository : ISensorRepository
             query = query.Where(s => s.IsActive);
         }
 
-        var sensors = await query.ToListAsync(cancellationToken);
-        if (sensors.Count == 0)
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, (Measurement? Moisture, Measurement? Battery)>> GetLatestMeasurementsBySensorIdsAsync(
+        IReadOnlyCollection<Guid> sensorIds,
+        CancellationToken cancellationToken)
+    {
+        if (sensorIds.Count == 0)
         {
-            return sensors;
+            return new Dictionary<Guid, (Measurement?, Measurement?)>();
         }
 
-        var sensorIds = sensors.Select(s => s.Id).ToList();
-        var latestMeasurements = await LoadLatestMeasurementsBySensorAsync(sensorIds, cancellationToken);
+        var latest = await LoadLatestMeasurementsBySensorAsync(sensorIds, cancellationToken);
+        var result = new Dictionary<Guid, (Measurement? Moisture, Measurement? Battery)>();
 
-        // Attach only the latest moisture/battery measurements in memory via EF navigation fixup.
-        foreach (var measurement in latestMeasurements)
+        foreach (var group in latest.GroupBy(m => m.SensorId))
         {
-            _dbContext.Entry(measurement).State = EntityState.Unchanged;
+            var moisture = group.FirstOrDefault(m => m.MetricType == Measurement.MetricSoilMoisture);
+            var battery = group.FirstOrDefault(m => m.MetricType == Measurement.MetricBattery);
+            result[group.Key] = (moisture, battery);
         }
 
-        return sensors;
+        return result;
     }
 
     public async Task AddAsync(Sensor sensor, CancellationToken cancellationToken)
@@ -196,15 +263,7 @@ public sealed class SensorRepository : ISensorRepository
             .GroupBy(c => c.SensorId)
             .ToDictionary(g => g.Key, g => g.First());
 
-        var latestMeasurements = await LoadLatestMeasurementsBySensorAsync(sensorIds, cancellationToken);
-        var moistureBySensor = latestMeasurements
-            .Where(m => m.MetricType == Measurement.MetricSoilMoisture)
-            .GroupBy(m => m.SensorId)
-            .ToDictionary(g => g.Key, g => g.First());
-        var batteryBySensor = latestMeasurements
-            .Where(m => m.MetricType == Measurement.MetricBattery)
-            .GroupBy(m => m.SensorId)
-            .ToDictionary(g => g.Key, g => g.First());
+        var latestBySensor = await GetLatestMeasurementsBySensorIdsAsync(sensorIds, cancellationToken);
 
         var result = new Dictionary<Guid, ActiveSensorSnapshot>();
         foreach (var assignment in activeAssignments.OrderByDescending(a => a.AssignedFromUtc))
@@ -221,35 +280,41 @@ public sealed class SensorRepository : ISensorRepository
             }
 
             calibrationBySensor.TryGetValue(assignment.SensorId, out var calibration);
-            moistureBySensor.TryGetValue(assignment.SensorId, out var moisture);
-            batteryBySensor.TryGetValue(assignment.SensorId, out var battery);
+            latestBySensor.TryGetValue(assignment.SensorId, out var latest);
 
             result[targetKey] = new ActiveSensorSnapshot(
                 assignment.Sensor,
                 assignment,
-                moisture,
+                latest.Moisture,
                 calibration,
-                battery);
+                latest.Battery);
         }
 
         return result;
     }
 
-    public Task<Measurement?> FindMeasurementAsync(
-        Guid sensorId,
-        DateTimeOffset observedAtUtc,
-        string metricType,
+    public async Task<IReadOnlyDictionary<(Guid SensorId, DateTimeOffset ObservedAtUtc, string MetricType), Measurement>> FindMeasurementsBatchAsync(
+        IReadOnlyCollection<Guid> sensorIds,
+        IReadOnlyCollection<DateTimeOffset> observedTimestampsUtc,
         CancellationToken cancellationToken)
     {
-        var utcObserved = observedAtUtc.ToUniversalTime();
-        var normalizedMetric = metricType.Trim().ToLowerInvariant();
+        if (sensorIds.Count == 0 || observedTimestampsUtc.Count == 0)
+        {
+            return new Dictionary<(Guid, DateTimeOffset, string), Measurement>();
+        }
 
-        return _dbContext.Measurements
-            .FirstOrDefaultAsync(
-                m => m.SensorId == sensorId
-                    && m.ObservedAtUtc == utcObserved
-                    && m.MetricType == normalizedMetric,
-                cancellationToken);
+        var existing = await _dbContext.Measurements
+            .AsNoTracking()
+            .Where(m => sensorIds.Contains(m.SensorId) && observedTimestampsUtc.Contains(m.ObservedAtUtc))
+            .ToListAsync(cancellationToken);
+
+        var map = new Dictionary<(Guid, DateTimeOffset, string), Measurement>(existing.Count);
+        foreach (var m in existing)
+        {
+            map[(m.SensorId, m.ObservedAtUtc, m.MetricType)] = m;
+        }
+
+        return map;
     }
 
     public async Task AddMeasurementAsync(Measurement measurement, CancellationToken cancellationToken)
@@ -262,16 +327,13 @@ public sealed class SensorRepository : ISensorRepository
         int limit,
         CancellationToken cancellationToken)
     {
-        var items = await _dbContext.Measurements
+        return await _dbContext.Measurements
             .AsNoTracking()
             .Where(m => m.SensorId == sensorId)
-            .ToListAsync(cancellationToken);
-
-        return items
             .OrderByDescending(m => m.ObservedAtUtc)
             .ThenByDescending(m => m.ReceivedAtUtc)
             .Take(limit)
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<int> PruneOldMeasurementsAsync(
@@ -279,28 +341,35 @@ public sealed class SensorRepository : ISensorRepository
         CancellationToken cancellationToken)
     {
         var cutoff = olderThanUtc.ToUniversalTime();
-        var allMeasurements = await _dbContext.Measurements
-            .OrderByDescending(m => m.ObservedAtUtc)
+
+        // Preserve both the latest overall measurement and the latest Valid measurement per (SensorId, MetricType)
+        // without hydrating the full table into the EF Core ChangeTracker.
+        var keepOverallIds = await _dbContext.Measurements
+            .AsNoTracking()
+            .GroupBy(m => new { m.SensorId, m.MetricType })
+            .Select(g => g
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.ReceivedAtUtc)
+                .Select(m => m.Id)
+                .First())
             .ToListAsync(cancellationToken);
 
-        // Always keep at least the latest measurement per (SensorId, MetricType).
-        var keepLatestIds = allMeasurements
-            .GroupBy(m => (m.SensorId, m.MetricType))
-            .Select(g => g.OrderByDescending(m => m.ObservedAtUtc).ThenByDescending(m => m.ReceivedAtUtc).First().Id)
-            .ToHashSet();
+        var keepValidIds = await _dbContext.Measurements
+            .AsNoTracking()
+            .Where(m => m.Quality == MeasurementQuality.Valid)
+            .GroupBy(m => new { m.SensorId, m.MetricType })
+            .Select(g => g
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.ReceivedAtUtc)
+                .Select(m => m.Id)
+                .First())
+            .ToListAsync(cancellationToken);
 
-        var toDelete = allMeasurements
-            .Where(m => m.ObservedAtUtc < cutoff && !keepLatestIds.Contains(m.Id))
-            .ToList();
+        var keepIds = keepOverallIds.Concat(keepValidIds).Distinct().ToList();
 
-        if (toDelete.Count == 0)
-        {
-            return 0;
-        }
-
-        _dbContext.Measurements.RemoveRange(toDelete);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return toDelete.Count;
+        return await _dbContext.Measurements
+            .Where(m => m.ObservedAtUtc < cutoff && !keepIds.Contains(m.Id))
+            .ExecuteDeleteAsync(cancellationToken);
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
@@ -310,38 +379,27 @@ public sealed class SensorRepository : ISensorRepository
         IReadOnlyCollection<Guid> sensorIds,
         CancellationToken cancellationToken)
     {
-        // SQLite stores ObservedAtUtc as ISO-8601 UTC string ("O"), which sorts lexicographically in chronological order.
-        var latestTimestamps = await _dbContext.Measurements
+        // Fetch ONLY the exact ID of the latest measurement per (SensorId, MetricType) in SQL,
+        // avoiding any global timestamp window that would pull historical rows for active sensors.
+        var latestIds = await _dbContext.Measurements
             .AsNoTracking()
             .Where(m => sensorIds.Contains(m.SensorId))
             .GroupBy(m => new { m.SensorId, m.MetricType })
-            .Select(g => new
-            {
-                g.Key.SensorId,
-                g.Key.MetricType,
-                MaxObservedAtUtc = g.Max(m => m.ObservedAtUtc)
-            })
+            .Select(g => g
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.ReceivedAtUtc)
+                .Select(m => m.Id)
+                .First())
             .ToListAsync(cancellationToken);
 
-        if (latestTimestamps.Count == 0)
+        if (latestIds.Count == 0)
         {
             return [];
         }
 
-        var minMaxObserved = latestTimestamps.Min(x => x.MaxObservedAtUtc);
-        var candidates = await _dbContext.Measurements
+        return await _dbContext.Measurements
             .AsNoTracking()
-            .Where(m => sensorIds.Contains(m.SensorId) && m.ObservedAtUtc >= minMaxObserved)
+            .Where(m => latestIds.Contains(m.Id))
             .ToListAsync(cancellationToken);
-
-        var latestKeys = latestTimestamps
-            .Select(x => (x.SensorId, x.MetricType, x.MaxObservedAtUtc))
-            .ToHashSet();
-
-        return candidates
-            .Where(m => latestKeys.Contains((m.SensorId, m.MetricType, m.ObservedAtUtc)))
-            .GroupBy(m => (m.SensorId, m.MetricType))
-            .Select(g => g.OrderByDescending(m => m.ReceivedAtUtc).First())
-            .ToList();
     }
 }

@@ -188,10 +188,15 @@ public static class PlantCareEvaluator
         DateTimeOffset? lastRepottedAtUtc = lastRepotting?.OccurredAtUtc;
         string? fertilizingStatusNote = EvaluateFertilizingStatusNote(lastRepotting, lastFertilizing, utcNow);
 
-        var sensorSuitability = GetSubstrateSensorSuitability(effectiveSubstrate);
+        var sensorSuitability = GetSubstrateSensorSuitability(effectiveSubstrate, context.ActiveSensor?.Sensor.SensorKind);
         var suitabilityWarning = BuildSensorSuitabilityWarning(sensorSuitability, context.ActiveSensor);
 
-        var sensorEval = EvaluateSensorSnapshot(context.ActiveSensor, sensorSuitability, utcNow);
+        var sensorEval = EvaluateSensorSnapshot(
+            context.ActiveSensor,
+            effectiveSubstrate,
+            sensorSuitability,
+            lastWateredAtUtc,
+            utcNow);
         var checkIntervalDays = effectiveProfile.CheckIntervalDays ?? DefaultSensorlessCheckIntervalDays;
 
         if (plant.IsArchived)
@@ -443,7 +448,9 @@ public static class PlantCareEvaluator
 
     private static SensorEvaluationResult EvaluateSensorSnapshot(
         ActiveSensorSnapshot? snapshot,
+        SubstrateType effectiveSubstrate,
         SensorSuitability substrateSuitability,
+        DateTimeOffset? lastWateredAtUtc,
         DateTimeOffset utcNow)
     {
         if (snapshot is null)
@@ -457,6 +464,11 @@ public static class PlantCareEvaluator
             ? snapshot.LatestMoistureMeasurement
             : null;
 
+        var calibration = snapshot.ActiveCalibration;
+        var hasMatchingCalibration = calibration is not null
+            && effectiveSubstrate != SubstrateType.Unknown
+            && calibration.SubstrateType == effectiveSubstrate;
+
         if (!sensor.IsActive || sensor.Availability == SensorAvailability.Offline)
         {
             return new SensorEvaluationResult(
@@ -465,7 +477,7 @@ public static class PlantCareEvaluator
                 null,
                 measurement?.RawValue,
                 measurement?.Unit,
-                snapshot.ActiveCalibration is not null,
+                hasMatchingCalibration,
                 "Sensor nicht erreichbar",
                 $"Sensor „{sensor.DisplayName}“ ist als nicht erreichbar/offline gemeldet. Keine automatische Gießempfehlung – bitte Substrat manuell prüfen.");
         }
@@ -478,7 +490,7 @@ public static class PlantCareEvaluator
                 null,
                 null,
                 null,
-                snapshot.ActiveCalibration is not null,
+                hasMatchingCalibration,
                 "Keine Sensordaten",
                 $"Für den zugeordneten Sensor „{sensor.DisplayName}“ liegen seit der Zuordnung noch keine Bodenfeuchte-Messwerte vor. Bitte Substrat manuell prüfen.");
         }
@@ -493,7 +505,7 @@ public static class PlantCareEvaluator
                 null,
                 measurement.RawValue,
                 measurement.Unit,
-                snapshot.ActiveCalibration is not null,
+                hasMatchingCalibration,
                 "Sensordaten veraltet",
                 $"Letzter Messwert von Sensor „{sensor.DisplayName}“ ist veraltet (ca. {ageHours:0.#} Std. alt, Grenze: {sensor.StaleAfterMinutes} Min.). Bitte Substrat manuell prüfen.");
         }
@@ -506,7 +518,7 @@ public static class PlantCareEvaluator
                 null,
                 measurement.RawValue,
                 measurement.Unit,
-                snapshot.ActiveCalibration is not null,
+                hasMatchingCalibration,
                 "Sensorwert unplausibel",
                 $"Aktueller Messwert von Sensor „{sensor.DisplayName}“ ist als {measurement.Quality} markiert und wird nicht für eine Gießempfehlung verwendet. Bitte manuell prüfen.");
         }
@@ -519,24 +531,64 @@ public static class PlantCareEvaluator
                 null,
                 measurement.RawValue,
                 measurement.Unit,
-                snapshot.ActiveCalibration is not null,
+                false,
                 "Substrat ungeeignet für Sensor",
-                $"Rohwert von Sensor „{sensor.DisplayName}“ liegt vor, aber das Substrat ist für Bodenfeuchtesensoren nicht empfohlen. Bitte Substrat manuell prüfen.");
+                $"Rohwert von Sensor „{sensor.DisplayName}“ liegt vor, aber Substrat/Sensortyp sind für Bodenfeuchtemessung nicht empfohlen. Bitte Substrat manuell prüfen.");
         }
 
-        var calibration = snapshot.ActiveCalibration;
-        if (calibration is not null && measurement.ObservedAtUtc >= calibration.ValidFromUtc)
+        // A watering event recorded after the latest sensor reading supersedes the pre-watering reading
+        // so the plant does not remain stuck on "Water" until the next sensor telemetry interval.
+        if (lastWateredAtUtc.HasValue && measurement.ObservedAtUtc < lastWateredAtUtc.Value)
         {
-            var status = calibration.EvaluateQualitativeStatus(measurement.RawValue);
             return new SensorEvaluationResult(
                 SensorFreshness.Current,
-                status,
-                measurement.ObservedAtUtc,
+                null,
+                null,
                 measurement.RawValue,
                 measurement.Unit,
-                true,
+                hasMatchingCalibration,
                 null,
                 null);
+        }
+
+        if (measurement.ValueKind == MeasurementValueKind.Raw)
+        {
+            if (hasMatchingCalibration)
+            {
+                var status = calibration!.EvaluateQualitativeStatus(measurement.RawValue);
+                return new SensorEvaluationResult(
+                    SensorFreshness.Current,
+                    status,
+                    measurement.ObservedAtUtc,
+                    measurement.RawValue,
+                    measurement.Unit,
+                    true,
+                    null,
+                    null);
+            }
+
+            if (calibration is not null && calibration.SubstrateType != effectiveSubstrate)
+            {
+                return new SensorEvaluationResult(
+                    SensorFreshness.Current,
+                    null,
+                    null,
+                    measurement.RawValue,
+                    measurement.Unit,
+                    false,
+                    "Kalibrierung passt nicht zum Substrat",
+                    $"Die aktive Kalibrierung von Sensor „{sensor.DisplayName}“ gilt für ein anderes Substrat ({calibration.SubstrateType}) als das aktuelle Substrat ({effectiveSubstrate}). Bitte neu kalibrieren oder manuell prüfen.");
+            }
+
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                null,
+                null,
+                measurement.RawValue,
+                measurement.Unit,
+                false,
+                "Sensor unkalibriert",
+                $"Sensor „{sensor.DisplayName}“ liefert aktuelle Rohwerte ({measurement.RawValue:0.##} {measurement.Unit}), ist aber für dieses Substrat noch nicht kalibriert. Bitte kalibrieren oder manuell prüfen.");
         }
 
         if (measurement.ValueKind == MeasurementValueKind.Calibrated
@@ -570,8 +622,8 @@ public static class PlantCareEvaluator
             measurement.RawValue,
             measurement.Unit,
             false,
-            "Sensor unkalibriert",
-            $"Sensor „{sensor.DisplayName}“ liefert aktuelle Rohwerte ({measurement.RawValue:0.##} {measurement.Unit}), ist aber für dieses Substrat noch nicht kalibriert. Bitte kalibrieren oder manuell prüfen.");
+            "Sensorwert nicht interpretierbar",
+            $"Sensor „{sensor.DisplayName}“ liefert Werte vom Typ {measurement.ValueKind} ({measurement.RawValue:0.##} {measurement.Unit}), die ohne passende Kalibrierung nicht sicher interpretiert werden können. Bitte manuell prüfen.");
     }
 
     private static (RecommendedActionType Action, string Reason) DeriveActionFromKnownMoisture(
@@ -667,7 +719,13 @@ public static class PlantCareEvaluator
     }
 
     public static SensorSuitability GetSubstrateSensorSuitability(SubstrateType substrateType) =>
-        substrateType switch
+        GetSubstrateSensorSuitability(substrateType, null);
+
+    public static SensorSuitability GetSubstrateSensorSuitability(
+        SubstrateType substrateType,
+        SensorKind? sensorKind)
+    {
+        var baseSuitability = substrateType switch
         {
             SubstrateType.UniversalPottingMix => SensorSuitability.Suitable,
             SubstrateType.CactusSucculentMix => SensorSuitability.Suitable,
@@ -678,6 +736,19 @@ public static class PlantCareEvaluator
             SubstrateType.ExpandedClayLeca => SensorSuitability.NotRecommended,
             _ => SensorSuitability.Unknown
         };
+
+        if (sensorKind == SensorKind.ResistiveSoilMoisture)
+        {
+            return baseSuitability switch
+            {
+                SensorSuitability.Suitable => SensorSuitability.Limited,
+                SensorSuitability.Limited => SensorSuitability.NotRecommended,
+                _ => baseSuitability
+            };
+        }
+
+        return baseSuitability;
+    }
 
     public static string FormatMoisturePreferenceDe(MoisturePreference preference) =>
         preference switch
