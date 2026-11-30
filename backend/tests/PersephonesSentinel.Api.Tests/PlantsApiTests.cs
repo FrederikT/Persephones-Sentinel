@@ -88,46 +88,80 @@ public sealed class PlantsApiTests : IAsyncLifetime
         Assert.Equal(MoistureStatus.Unknown, created.Assessment.MoistureStatus);
         Assert.Equal(RecommendedActionType.CheckMoisture, created.Assessment.RecommendedAction);
 
-        // 2. List & filter by location and search
+        // 2. Create a second plant in another room and verify location filtering & /locations endpoint (PS-PL-005)
+        var kitchenResp = await _client.PostAsJsonAsync("/api/v1/plants", new CreatePlantRequest(
+            Nickname: "Basilikum",
+            SpeciesName: "Ocimum basilicum",
+            CommonName: "Basilikum",
+            LocationName: "Küche",
+            SubstrateType: SubstrateType.UniversalPottingMix,
+            SubstrateNotes: null,
+            Notes: null), JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, kitchenResp.StatusCode);
+
         var listResponse = await _client.GetFromJsonAsync<List<PlantSummaryDto>>(
             "/api/v1/plants?location=Wohnzimmer&search=Monstera", JsonOptions);
         Assert.NotNull(listResponse);
         Assert.Single(listResponse!);
         Assert.Equal(created.Id, listResponse[0].Id);
 
-        // 3. Record manual watering without water amount (valid per PS-CA-002)
+        var locations = await _client.GetFromJsonAsync<List<string>>("/api/v1/plants/locations", JsonOptions);
+        Assert.NotNull(locations);
+        Assert.Contains("Wohnzimmer", locations!);
+        Assert.Contains("Küche", locations!);
+
+        // 3. Record manual watering without water amount (PS-CA-002) and a retroactive watering (PS-CA-008)
         var wateringResponse = await _client.PostAsJsonAsync(
             $"/api/v1/plants/{created.Id}/waterings",
             new RecordWateringRequest(OccurredAtUtc: null, WaterAmountMl: null, Notes: "Schnell gegossen"),
             JsonOptions);
         Assert.Equal(HttpStatusCode.Created, wateringResponse.StatusCode);
 
-        // 4. Fetch detail and verify history & updated assessment
+        var retroactiveDate = DateTimeOffset.UtcNow.AddDays(-4);
+        var retroResp = await _client.PostAsJsonAsync(
+            $"/api/v1/plants/{created.Id}/waterings",
+            new RecordWateringRequest(OccurredAtUtc: retroactiveDate, WaterAmountMl: 200, Notes: "Rückwirkend"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, retroResp.StatusCode);
+
+        var futureWateringResp = await _client.PostAsJsonAsync(
+            $"/api/v1/plants/{created.Id}/waterings",
+            new RecordWateringRequest(OccurredAtUtc: DateTimeOffset.UtcNow.AddHours(3), WaterAmountMl: 100, Notes: null),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, futureWateringResp.StatusCode);
+
+        // 4. Fetch detail and verify chronological descending history & updated assessment
         var detail = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{created.Id}", JsonOptions);
         Assert.NotNull(detail);
-        Assert.Single(detail!.CareEvents);
+        Assert.Equal(2, detail!.CareEvents.Count);
+        Assert.True(detail.CareEvents[0].OccurredAtUtc > detail.CareEvents[1].OccurredAtUtc);
         Assert.NotNull(detail.Assessment.LastWateredAtUtc);
         Assert.Equal(MoistureStatus.Unknown, detail.Assessment.MoistureStatus);
 
-        // 5. Archive plant -> hidden from default list, shown with includeArchived=true
+        // 5. Archive plant -> hidden from default list, history preserved on detail (PS-PL-007)
         var archiveResponse = await _client.PostAsync($"/api/v1/plants/{created.Id}/archive", null);
         Assert.Equal(HttpStatusCode.OK, archiveResponse.StatusCode);
 
+        var archivedDetail = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{created.Id}", JsonOptions);
+        Assert.True(archivedDetail!.IsArchived);
+        Assert.Equal(2, archivedDetail.CareEvents.Count);
+
         var activeList = await _client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
-        Assert.Empty(activeList!);
+        Assert.Single(activeList!); // Only the kitchen plant remains active
 
         var allList = await _client.GetFromJsonAsync<List<PlantSummaryDto>>(
             "/api/v1/plants?includeArchived=true", JsonOptions);
-        Assert.Single(allList!);
-        Assert.True(allList![0].IsArchived);
-        Assert.Equal(RecommendedActionType.None, allList[0].Assessment.RecommendedAction);
+        Assert.Equal(2, allList!.Count);
+        var archivedSummary = allList.Single(p => p.Id == created.Id);
+        Assert.True(archivedSummary.IsArchived);
+        Assert.Equal(RecommendedActionType.None, archivedSummary.Assessment.RecommendedAction);
 
         // 6. Restore plant
         var restoreResponse = await _client.PostAsync($"/api/v1/plants/{created.Id}/restore", null);
         Assert.Equal(HttpStatusCode.OK, restoreResponse.StatusCode);
 
         var restoredList = await _client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
-        Assert.Single(restoredList!);
+        Assert.Equal(2, restoredList!.Count);
     }
 
     [Fact]

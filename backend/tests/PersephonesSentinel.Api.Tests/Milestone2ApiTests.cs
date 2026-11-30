@@ -180,6 +180,22 @@ public sealed class Milestone2ApiTests : IAsyncLifetime
         Assert.Equal(MoisturePreference.DryBetweenWaterings, afterReimportA.Assessment.EffectiveProfile.MoisturePreference);
         Assert.Equal(6, afterReimportB!.Assessment.EffectiveProfile.CheckIntervalDays);
 
+        // Update existing override and reset CheckIntervalDaysOverride to null -> falls back to catalog value (6)
+        var resetOverrideResp = await _client.PutAsJsonAsync(
+            $"/api/v1/plants/{plantA.Id}/profile-override",
+            new UpdatePlantProfileOverrideRequest(
+                MoisturePreferenceOverride: MoisturePreference.DryBetweenWaterings,
+                CheckIntervalDaysOverride: null,
+                CheckMethodOverride: null,
+                FertilizingGuidanceOverride: null,
+                GrowthPhaseOverride: GrowthPhase.ActiveGrowth,
+                CustomNotes: "Intervall zurückgesetzt"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, resetOverrideResp.StatusCode);
+        var resetA = await resetOverrideResp.Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        Assert.Equal(6, resetA!.Assessment.EffectiveProfile.CheckIntervalDays);
+        Assert.False(resetA.Assessment.EffectiveProfile.IsCheckIntervalOverridden);
+
         // Update location of Plant A -> LocationHistory records change (PS-PL-006)
         var moveResp = await _client.PutAsJsonAsync(
             $"/api/v1/plants/{plantA.Id}",
@@ -253,11 +269,67 @@ public sealed class Milestone2ApiTests : IAsyncLifetime
             $"/api/v1/containers/{container.Id}", JsonOptions);
         Assert.True(reloadedContainer!.Conflict.HasConflict);
         Assert.Equal(2, reloadedContainer.Plants.Count);
+
+        // Update container substrate -> propagates to member plants and GET /api/v1/plants returns conflict
+        var updateContainerResp = await _client.PutAsJsonAsync(
+            $"/api/v1/containers/{container.Id}",
+            new UpdateContainerRequest("Großer Keramik-Kübel", "Wohnzimmer", SubstrateType.OrchidBark, "Umgetopft", null),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, updateContainerResp.StatusCode);
+
+        var plantList = await _client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
+        var einblattSummary = plantList!.Single(p => p.Id == einblatt.Id);
+        Assert.Equal(SubstrateType.OrchidBark, einblattSummary.EffectiveSubstrateType);
+        Assert.Equal(SensorSuitability.NotRecommended, einblattSummary.Assessment.SubstrateSensorSuitability);
+        Assert.True(einblattSummary.Assessment.ContainerConflict?.HasConflict);
+    }
+
+    [Fact]
+    public async Task SensorlessOrchidInBark_UsesSpeciesCheckMethodAndUnknownMoisture_QS_01()
+    {
+        var orchidProfiles = await _client.GetFromJsonAsync<List<SpeciesProfileDto>>(
+            "/api/v1/species-profiles?q=Phalaenopsis", JsonOptions);
+        var orchidProfileId = orchidProfiles![0].Id;
+
+        var createResp = await _client.PostAsJsonAsync("/api/v1/plants", new CreatePlantRequest(
+            Nickname: "Orchi",
+            SpeciesName: null,
+            CommonName: null,
+            LocationName: "Fensterbank",
+            SubstrateType: SubstrateType.OrchidBark,
+            SubstrateNotes: "Grobe Pinienrinde",
+            Notes: null,
+            SpeciesProfileId: orchidProfileId), JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+
+        var orchid = await createResp.Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        Assert.NotNull(orchid);
+        Assert.Equal(MoistureStatus.Unknown, orchid!.Assessment.MoistureStatus);
+        Assert.Equal(MoistureDataSource.None, orchid.Assessment.MoistureDataSource);
+        Assert.Equal(RecommendedActionType.CheckMoisture, orchid.Assessment.RecommendedAction);
+        Assert.Equal(SensorSuitability.NotRecommended, orchid.Assessment.SubstrateSensorSuitability);
+        Assert.Contains("Wurzel", orchid.Assessment.EffectiveProfile.RecommendedCheckMethod);
+        Assert.Contains("Orchideenrinde", orchid.Assessment.EffectiveProfile.ProfileUncertaintyNotes);
     }
 
     [Fact]
     public async Task SpeciesImport_DuplicateCaseVariantsAndInvalidPayloads_HandledCleanly_PS_PF_003()
     {
+        // Empty batch rejected with 400
+        var emptyResp = await _client.PostAsJsonAsync(
+            "/api/v1/species-profiles/import",
+            new ImportSpeciesProfilesRequest([]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyResp.StatusCode);
+
+        // Invalid interval rejected with 400
+        var invalidIntervalResp = await _client.PostAsJsonAsync(
+            "/api/v1/species-profiles/import",
+            new ImportSpeciesProfilesRequest([
+                new ImportSpeciesProfileItem("Bad Interval", null, MoisturePreference.Unknown, 0, null, null, null, null, null, null, null)
+            ]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, invalidIntervalResp.StatusCode);
         // Duplicate botanicalName with different casing in the same batch must deduplicate cleanly (no 500)
         var duplicateBatch = new ImportSpeciesProfilesRequest([
             new ImportSpeciesProfileItem("Ficus lyrata", "Geigenfeige", MoisturePreference.LightlyMoist, 5, null, null, null, null, "  ", null, null),

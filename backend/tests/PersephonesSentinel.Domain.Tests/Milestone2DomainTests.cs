@@ -162,4 +162,53 @@ public sealed class Milestone2DomainTests
         Assert.Throws<Domain.Exceptions.DomainValidationException>(() =>
             profile.UpdateFromImport("Geigenfeige", MoisturePreference.LightlyMoist, 6, null, null, null, null, tooLongSource, FixedNow, null, FixedNow));
     }
+
+    [Fact]
+    public void GrowthPhase_ActiveGrowthAndDormantWithCustomOverride_BehaveCorrectly_PS_PF_006()
+    {
+        var profile = SpeciesProfile.Create(
+            "Monstera deliciosa",
+            "Fensterblatt",
+            MoisturePreference.LightlyMoist,
+            5,
+            null,
+            SubstrateType.AroidMix,
+            "Alle 2 Wochen düngen.",
+            null,
+            "local-curated",
+            FixedNow,
+            null,
+            FixedNow);
+
+        var activePlant = Plant.Create("Aktiv", null, null, null, SubstrateType.AroidMix, null, null, FixedNow, profile.Id);
+        typeof(Plant).GetProperty(nameof(Plant.SpeciesProfile))!.SetValue(activePlant, profile);
+        activePlant.SetProfileOverride(null, null, null, null, GrowthPhase.ActiveGrowth, null, FixedNow);
+
+        var activeEffective = PlantCareEvaluator.ResolveEffectiveProfile(activePlant);
+        Assert.Equal("Alle 2 Wochen düngen.", activeEffective.FertilizingGuidance);
+
+        var dormantCustom = Plant.Create("Ruhe-Spezial", null, null, null, SubstrateType.AroidMix, null, null, FixedNow, profile.Id);
+        typeof(Plant).GetProperty(nameof(Plant.SpeciesProfile))!.SetValue(dormantCustom, profile);
+        dormantCustom.SetProfileOverride(null, null, null, "Nur einmal im Winter mit halber Dosis.", GrowthPhase.Dormant, null, FixedNow);
+
+        var dormantEffective = PlantCareEvaluator.ResolveEffectiveProfile(dormantCustom);
+        Assert.Equal("Nur einmal im Winter mit halber Dosis.", dormantEffective.FertilizingGuidance);
+    }
+
+    [Fact]
+    public void SharedContainer_MatchingOrUnknownPreferences_ReportNoConflict_PS_PL_011()
+    {
+        var container = PlantContainer.Create("Harmonie-Topf", "Wohnzimmer", SubstrateType.AroidMix, null, null, FixedNow);
+        var p1 = Plant.Create("Monsti 1", null, null, "Wohnzimmer", SubstrateType.AroidMix, null, null, FixedNow, containerId: container.Id);
+        p1.SetProfileOverride(MoisturePreference.LightlyMoist, null, null, null, GrowthPhase.Unknown, null, FixedNow);
+        var p2 = Plant.Create("Unbekannt", null, null, "Wohnzimmer", SubstrateType.AroidMix, null, null, FixedNow, containerId: container.Id);
+
+        var plantsField = typeof(PlantContainer).GetField("_plants", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var list = (List<Plant>)plantsField.GetValue(container)!;
+        list.Add(p1);
+        list.Add(p2);
+
+        var conflict = PlantCareEvaluator.EvaluateContainerConflicts(container);
+        Assert.False(conflict.HasConflict);
+    }
 }

@@ -134,4 +134,41 @@ public sealed class PlantDomainTests
         Assert.Equal(RecommendedActionType.None, assessment.RecommendedAction);
         Assert.Equal("Archiviert", assessment.DataBasisLabel);
     }
+
+    [Fact]
+    public void Evaluate_WithoutProfileAndWatering_ReportsInsufficientData_PS_PF_007()
+    {
+        var plant = Plant.Create("Unbekannte Pflanze", null, null, "Flur", SubstrateType.Unknown, null, null, FixedNow);
+
+        var assessment = PlantCareEvaluator.Evaluate(plant, FixedNow);
+
+        Assert.Equal(MoistureStatus.Unknown, assessment.MoistureStatus);
+        Assert.Equal(RecommendedActionType.CheckMoisture, assessment.RecommendedAction);
+        Assert.Equal("Daten unzureichend", assessment.DataBasisLabel);
+    }
+
+    [Theory]
+    [InlineData(2, null, RecommendedActionType.None, "Verlaufsgestützt")]
+    [InlineData(3, null, RecommendedActionType.CheckMoisture, "Verlaufsgestützt")]
+    [InlineData(8, 9, RecommendedActionType.None, "Verlaufsgestützt")]
+    [InlineData(9, 9, RecommendedActionType.CheckMoisture, "Profil- & Verlaufsgestützt")]
+    public void Evaluate_CheckIntervalBoundary_SwitchesAtExactThreshold_PS_PF_004(
+        int daysSinceWatering,
+        int? overrideIntervalDays,
+        RecommendedActionType expectedAction,
+        string expectedDataBasis)
+    {
+        var plant = Plant.Create("Testpflanze", null, null, "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, FixedNow.AddDays(-20));
+        if (overrideIntervalDays.HasValue)
+        {
+            plant.SetProfileOverride(null, overrideIntervalDays, null, null, GrowthPhase.Unknown, null, FixedNow);
+        }
+
+        plant.RecordWatering(FixedNow.AddDays(-daysSinceWatering), 150, null, FixedNow);
+
+        var assessment = PlantCareEvaluator.Evaluate(plant, FixedNow);
+
+        Assert.Equal(expectedAction, assessment.RecommendedAction);
+        Assert.Equal(expectedDataBasis, assessment.DataBasisLabel);
+    }
 }
