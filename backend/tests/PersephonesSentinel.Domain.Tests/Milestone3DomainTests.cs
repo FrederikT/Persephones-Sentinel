@@ -78,4 +78,64 @@ public sealed class Milestone3DomainTests
         Assert.NotNull(assessment.LastFertilizedAtUtc);
         Assert.Contains("50 Tage", assessment.FertilizingStatusNote);
     }
+
+    [Fact]
+    public void RepottingWithUnknownPreFertilizedDuration_UsesConservativeUncertaintyNoteAndExpiresAtBoundary_PS_RU_009()
+    {
+        var plant = Plant.Create("Ficus", null, "Birkenfeige", "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, FixedNow.AddDays(-60));
+        var repot = plant.RecordCareEvent(
+            CareEventType.Repotting,
+            occurredAtUtc: FixedNow.AddDays(-27), // 4 weeks = 28 days -> still inside window
+            nowUtc: FixedNow,
+            repottingPreFertilized: true,
+            preFertilizedDurationWeeks: null);
+
+        var insideWindow = PlantCareEvaluator.Evaluate(plant, FixedNow);
+        Assert.Contains("geschätzter Schutzbereich", insideWindow.FertilizingStatusNote);
+
+        // At exact expiry (28 days) the note clears
+        var atExpiry = PlantCareEvaluator.Evaluate(plant, FixedNow.AddDays(1));
+        Assert.Null(atExpiry.FertilizingStatusNote);
+
+        // Cancelling the repotting clears the note immediately (PS-CA-013)
+        repot.Cancel("Korrektur", FixedNow);
+        var afterCancel = PlantCareEvaluator.Evaluate(plant, FixedNow);
+        Assert.Null(afterCancel.FertilizingStatusNote);
+    }
+
+    [Fact]
+    public void CancelNewestWatering_FallsBackToPreviousActiveWatering_PS_CA_013()
+    {
+        var plant = Plant.Create("Efeutute", "Epipremnum aureum", null, "Flur", SubstrateType.AroidMix, null, null, FixedNow.AddDays(-20));
+        var older = plant.RecordWatering(FixedNow.AddDays(-5), 200, "Älteres Gießen", FixedNow);
+        var newer = plant.RecordWatering(FixedNow.AddHours(-2), 150, "Versehentliches Gießen", FixedNow);
+
+        newer.Cancel("Doppelklick", FixedNow);
+        newer.Cancel("Doppelklick", FixedNow); // idempotent
+
+        var assessment = PlantCareEvaluator.Evaluate(plant, FixedNow);
+        Assert.Equal(older.OccurredAtUtc, assessment.LastWateredAtUtc);
+        Assert.Equal(5, assessment.DaysSinceLastWatering);
+        Assert.Equal(RecommendedActionType.CheckMoisture, assessment.RecommendedAction);
+    }
+
+    [Fact]
+    public void RepottingInSharedContainer_DoesNotOverwriteIndividualSubstrateType_PS_PL_010()
+    {
+        var containerId = Guid.NewGuid();
+        var plant = Plant.Create("Topfmitglied", null, null, "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, FixedNow, containerId: containerId);
+        plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, newSubstrateType: SubstrateType.AroidMix);
+
+        Assert.Equal(SubstrateType.UniversalPottingMix, plant.SubstrateType);
+    }
+
+    [Fact]
+    public void CareEvent_InvalidPreFertilizedDuration_ThrowsDomainValidationException()
+    {
+        var plant = Plant.Create("Test", null, null, null, SubstrateType.Unknown, null, null, FixedNow);
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, repottingPreFertilized: true, preFertilizedDurationWeeks: 0));
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, repottingPreFertilized: true, preFertilizedDurationWeeks: 53));
+    }
 }

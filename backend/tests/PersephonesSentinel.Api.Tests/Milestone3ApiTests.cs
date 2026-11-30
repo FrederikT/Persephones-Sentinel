@@ -59,7 +59,7 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
     [Fact]
     public async Task FertilizerLibrary_AndExtendedCareEvents_EditCancelAndRepottingWork_PS_CA_003_To_009_013()
     {
-        // 1. Create fertilizer (PS-CA-004, PS-CA-005)
+        // 1. Create, list, get, and update fertilizer (PS-CA-004, PS-CA-005)
         var fertResp = await _client.PostAsJsonAsync("/api/v1/fertilizers", new CreateFertilizerRequest(
             Name: "Bio-Grünpflanzendünger",
             Type: FertilizerType.Liquid,
@@ -69,6 +69,21 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
             Notes: "Gut schütteln"), JsonOptions);
         Assert.Equal(HttpStatusCode.Created, fertResp.StatusCode);
         var fert = await fertResp.Content.ReadFromJsonAsync<FertilizerDto>(JsonOptions);
+
+        var fertList = await _client.GetFromJsonAsync<List<FertilizerDto>>("/api/v1/fertilizers", JsonOptions);
+        Assert.Contains(fertList!, f => f.Id == fert!.Id);
+
+        var fertUpdateResp = await _client.PutAsJsonAsync($"/api/v1/fertilizers/{fert!.Id}", new UpdateFertilizerRequest(
+            Name: "Bio-Grünpflanzendünger",
+            Type: FertilizerType.Liquid,
+            NpkRatio: "6-3-5",
+            EffectDurationDays: 14,
+            DosageGuidance: "5 ml auf 1 L Wasser",
+            Notes: "Aktualisiert"), JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, fertUpdateResp.StatusCode);
+
+        var missingFertResp = await _client.GetAsync($"/api/v1/fertilizers/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missingFertResp.StatusCode);
 
         var plantResp = await _client.PostAsJsonAsync("/api/v1/plants", new CreatePlantRequest(
             Nickname: "Calathea",
@@ -108,6 +123,23 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
         Assert.Equal("halbe Dosierung", edited!.DosageText);
         Assert.NotNull(edited.UpdatedAtUtc);
 
+        // Verify active fertilizer effect duration is propagated via EF Core Include before repotting
+        var detailAfterFert = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plant.Id}", JsonOptions);
+        Assert.Contains("Aktive Düngerwirkung", detailAfterFert!.Assessment.FertilizingStatusNote);
+
+        // Record Pruning and custom Note events (PS-CA-007)
+        var pruneResp = await _client.PostAsJsonAsync(
+            $"/api/v1/plants/{plant.Id}/care-events",
+            new CreateCareEventRequest(EventType: CareEventType.Pruning, Notes: "Trockene Spitzen entfernt"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, pruneResp.StatusCode);
+
+        var noteResp = await _client.PostAsJsonAsync(
+            $"/api/v1/plants/{plant.Id}/care-events",
+            new CreateCareEventRequest(EventType: CareEventType.Note, CustomEventLabel: "Blätter abgeduscht", Notes: "Lauwarm"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, noteResp.StatusCode);
+
         // 4. Record repotting with pre-fertilized substrate (PS-CA-007, PS-CA-009)
         var repotResp = await _client.PostAsJsonAsync(
             $"/api/v1/plants/{plant.Id}/care-events",
@@ -134,6 +166,13 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
         var detailAfterCancel = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plant.Id}", JsonOptions);
         Assert.Null(detailAfterCancel!.Assessment.LastFertilizedAtUtc);
         Assert.Contains(detailAfterCancel.CareEvents, e => e.Id == fertEvent.Id && e.IsCancelled);
+
+        // Editing a cancelled event must be rejected with 400
+        var editCancelledResp = await _client.PutAsJsonAsync(
+            $"/api/v1/care-events/{fertEvent.Id}",
+            new UpdateCareEventRequest(OccurredAtUtc: DateTimeOffset.UtcNow, Notes: "Sollte scheitern"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, editCancelledResp.StatusCode);
     }
 
     [Fact]
@@ -183,6 +222,65 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
                 [new BulkCareEventItemRequest(p1.Id), new BulkCareEventItemRequest(p1.Id)]),
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, dupResp.StatusCode);
+
+        // Empty bulk items rejected with 400
+        var emptyBulkResp = await _client.PostAsJsonAsync(
+            "/api/v1/care-events/bulk",
+            new BulkCareEventsRequest(CareEventType.Watering, null, null, null, null, []),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyBulkResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task BulkFertilizing_SupportsDefaultsAndIndividualDeviations_AndIsAtomicOnError_PS_CA_006_012()
+    {
+        var fertResp = await _client.PostAsJsonAsync("/api/v1/fertilizers", new CreateFertilizerRequest(
+            "Orchideendünger", FertilizerType.Liquid, "4-4-6", 14, null, null), JsonOptions);
+        var fert = await fertResp.Content.ReadFromJsonAsync<FertilizerDto>(JsonOptions);
+
+        var p1 = await CreatePlantAsync("Orchidee 1", "Fensterbank");
+        var p2 = await CreatePlantAsync("Orchidee 2", "Fensterbank");
+
+        // Atomicity: 2nd item has unknown plant ID -> 404, 1st plant must remain untouched (0 events)
+        var failingBulk = await _client.PostAsJsonAsync(
+            "/api/v1/care-events/bulk",
+            new BulkCareEventsRequest(
+                CareEventType.Fertilizing,
+                null,
+                fert!.Id,
+                "halbe Dosierung",
+                null,
+                [
+                    new BulkCareEventItemRequest(p1.Id),
+                    new BulkCareEventItemRequest(Guid.NewGuid())
+                ]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.NotFound, failingBulk.StatusCode);
+
+        var p1AfterFail = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{p1.Id}", JsonOptions);
+        Assert.Empty(p1AfterFail!.CareEvents);
+
+        // Successful bulk fertilizing with default + individual dosage override (PS-CA-012)
+        var bulkFert = await _client.PostAsJsonAsync(
+            "/api/v1/care-events/bulk",
+            new BulkCareEventsRequest(
+                CareEventType.Fertilizing,
+                null,
+                fert.Id,
+                "halbe Dosierung",
+                "Sammeldüngung",
+                [
+                    new BulkCareEventItemRequest(p1.Id),
+                    new BulkCareEventItemRequest(p2.Id, DosageText: "viertel Dosierung")
+                ]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, bulkFert.StatusCode);
+
+        var d1 = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{p1.Id}", JsonOptions);
+        var d2 = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{p2.Id}", JsonOptions);
+        Assert.Equal("halbe Dosierung", d1!.CareEvents[0].DosageText);
+        Assert.Equal("viertel Dosierung", d2!.CareEvents[0].DosageText);
+        Assert.Equal("Orchideendünger", d2.CareEvents[0].FertilizerName);
     }
 
     private async Task<PlantDetailDto> CreatePlantAsync(string nickname, string location)
