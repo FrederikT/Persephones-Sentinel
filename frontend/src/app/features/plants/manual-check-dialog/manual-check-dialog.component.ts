@@ -71,6 +71,8 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
           <input matInput type="datetime-local" formControlName="observedAtLocal" />
           @if (form.controls.observedAtLocal.hasError('futureDate')) {
             <mat-error>Der Kontrollzeitpunkt darf nicht in der Zukunft liegen.</mat-error>
+          } @else if (form.controls.observedAtLocal.hasError('invalidDate')) {
+            <mat-error>Bitte einen gültigen Zeitpunkt angeben.</mat-error>
           }
         </mat-form-field>
 

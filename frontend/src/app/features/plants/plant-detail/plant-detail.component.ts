@@ -116,12 +116,10 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             <p class="ps-assessment-box__hint">
               <mat-icon aria-hidden="true">sensors</mat-icon>
               Sensor „{{ sensor.displayName }}“: {{ formatSensorFreshness(p.assessment.sensorFreshness) }}
-              @if (p.assessment.latestMoistureRawValue !== null) {
-                · Rohwert {{ p.assessment.latestMoistureRawValue }} {{ p.assessment.latestMoistureUnit }}
-              }
-              · {{ p.assessment.isSensorCalibrated ? 'kalibriert' : 'unkalibriert' }}
-              @if (p.assessment.moistureObservedAtUtc) {
-                · Stand {{ p.assessment.moistureObservedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+              @if (sensor.latestMoistureMeasurement; as latest) {
+                · Rohwert {{ latest.rawValue }} {{ latest.unit }}
+                · {{ p.assessment.isSensorCalibrated ? 'kalibriert' : (latest.valueKind === 'Calibrated' ? 'geräteseitig skaliert' : 'unkalibriert') }}
+                · Stand {{ latest.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
               }
             </p>
           }

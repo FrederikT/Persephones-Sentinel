@@ -41,6 +41,11 @@ public sealed class SensorCalibration
             throw new DomainValidationException("Sensor-ID darf nicht leer sein.");
         }
 
+        if (!Enum.IsDefined(substrateType) || substrateType == SubstrateType.Unknown)
+        {
+            throw new DomainValidationException("Bitte einen konkreten Substrattyp für die Kalibrierung angeben.");
+        }
+
         if (!double.IsFinite(dryRawValue) || !double.IsFinite(wetRawValue))
         {
             throw new DomainValidationException("Trocken- und Nass-Rohwerte müssen endliche Zahlen sein.");

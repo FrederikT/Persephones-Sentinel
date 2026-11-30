@@ -33,8 +33,14 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 const SOURCE_SYSTEM_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
 function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationErrors | null {
-  const dry = Number(group.get('dryRawValue')?.value);
-  const wet = Number(group.get('wetRawValue')?.value);
+  const dryRaw = group.get('dryRawValue')?.value;
+  const wetRaw = group.get('wetRawValue')?.value;
+  if (dryRaw === null || dryRaw === '' || wetRaw === null || wetRaw === '') {
+    return null;
+  }
+
+  const dry = Number(dryRaw);
+  const wet = Number(wetRaw);
   if (!Number.isFinite(dry) || !Number.isFinite(wet)) {
     return null;
   }

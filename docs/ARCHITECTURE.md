@@ -58,15 +58,15 @@ Die Abhängigkeiten zeigen strikt nach innen:
    - Zeitstempel werden konsequent als `DateTimeOffset` in **UTC** gespeichert; die lokale Darstellung erfolgt im Frontend.
 
 2. **`PersephonesSentinel.Application`**
-   - Enthält Use-Case-Services (`PlantService`, `SpeciesProfileService`, `ContainerService`, `FertilizerService`, `CareEventService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und spätere externe Adapter.
+   - Enthält Use-Case-Services (`PlantService`, `SpeciesProfileService`, `ContainerService`, `FertilizerService`, `CareEventService`, `ManualCheckService`, `SensorService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und spätere externe Adapter.
    - Trennt API-DTOs ausdrücklich von Persistenzmodellen.
 
 3. **`PersephonesSentinel.Infrastructure`**
-   - Implementiert `SentinelDbContext` (EF Core + SQLite mit aktivierten Foreign Keys, WAL-Modus und `ValueGeneratedNever()` für domänengenerierte GUIDs), versionierte Migrationen, Repositories mit `.AsSplitQuery()` sowie den lokalen Beispielkatalog (`LocalSpeciesSeedCatalog`).
+   - Implementiert `SentinelDbContext` (EF Core + SQLite mit aktivierten Foreign Keys, WAL-Modus und `ValueGeneratedNever()` für domänengenerierte GUIDs), versionierte Migrationen, Repositories mit `.AsSplitQuery()` und SQL-begrenzten Zeitreihenabfragen sowie den lokalen Beispielkatalog (`LocalSpeciesSeedCatalog`).
    - Datenbankmigrationen werden beim Start kontrolliert angewendet (`MigrateAsync`), konfigurierbar über Umgebungsvariablen.
 
 4. **`PersephonesSentinel.Api`**
-   - Schlanke REST-Controller unter `/api/v1/...` (`PlantsController`, `SpeciesProfilesController`, `ContainersController`, `FertilizersController`, `CareEventsController`), OpenAPI-Dokumentation (Development / Opt-in), zentrales Exception-Handling via RFC 7807 `ProblemDetails`, Health-Endpoint (`/health`), CORS-, Request-Size-Limit- und Fail-Closed-`AuthMode`-Konfiguration.
+   - Schlanke REST-Controller unter `/api/v1/...` (`PlantsController`, `SpeciesProfilesController`, `ContainersController`, `FertilizersController`, `CareEventsController`, `ManualChecksController`, `SensorsController`), OpenAPI-Dokumentation (Development / Opt-in), zentrales Exception-Handling via RFC 7807 `ProblemDetails`, Health-Endpoint (`/health`), `SensorIngestAuthorizationFilter` (Fail-Closed-`X-Api-Key`-Prüfung vor Model-Binding), CORS-, Request-Size-Limit- und Fail-Closed-`AuthMode`-Konfiguration.
    - Keine direkte Datenbank- oder Domänenlogik in Controllern.
 
 5. **`frontend/` (Angular PWA)**

@@ -280,6 +280,14 @@ public sealed class Milestone4ApiTests : IDisposable
         var detailWithSensor = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantMoist.Id}", JsonOptions);
         Assert.NotNull(detailWithSensor?.ActiveSensor);
         Assert.Equal(sensor.Id, detailWithSensor!.ActiveSensor!.Id);
+
+        // Verify GET /api/v1/plants batch list also inherits container manual check, conflict, and container sensor
+        var batchList = await client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
+        Assert.NotNull(batchList);
+        var listedDry = batchList.Single(p => p.Id == plantDry.Id);
+        Assert.Equal(MoistureStatus.Dry, listedDry.Assessment.MoistureStatus);
+        Assert.True(listedDry.Assessment.ContainerConflict?.HasConflict);
+        Assert.Equal("Schalen-Sensor", listedDry.Assessment.SensorDisplayName);
     }
 
     [Fact]

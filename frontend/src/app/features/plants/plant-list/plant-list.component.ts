@@ -163,7 +163,11 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
             </div>
 
             <div class="ps-plant-card__badges">
-              <span class="ps-badge ps-badge--unknown">
+              <span
+                class="ps-badge"
+                [class.ps-badge--unknown]="plant.assessment.moistureStatus === 'Unknown'"
+                [class.ps-badge--check]="plant.assessment.moistureStatus === 'Dry' || plant.assessment.moistureStatus === 'TooWet'"
+                [class.ps-badge--ok]="plant.assessment.moistureStatus === 'Optimal' || plant.assessment.moistureStatus === 'Moist' || plant.assessment.moistureStatus === 'SlightlyMoist'">
                 {{ formatMoisture(plant.assessment.moistureStatus) }}
               </span>
 
@@ -172,7 +176,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
               } @else if (!plant.isArchived) {
                 <span
                   class="ps-badge"
-                  [class.ps-badge--check]="plant.assessment.recommendedAction === 'CheckMoisture'"
+                  [class.ps-badge--check]="plant.assessment.recommendedAction === 'CheckMoisture' || plant.assessment.recommendedAction === 'Water' || plant.assessment.recommendedAction === 'HoldWatering'"
                   [class.ps-badge--ok]="plant.assessment.recommendedAction === 'None'">
                   {{ formatAction(plant.assessment.recommendedAction) }}
                 </span>
