@@ -18,6 +18,11 @@ public sealed class DomainExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
+        if (httpContext.Response.HasStarted)
+        {
+            return false;
+        }
+
         var (statusCode, title, detail) = exception switch
         {
             DomainValidationException validationEx => (
@@ -28,12 +33,14 @@ public sealed class DomainExceptionHandler : IExceptionHandler
                 StatusCodes.Status404NotFound,
                 "Eintrag nicht gefunden",
                 notFoundEx.Message),
-            BadHttpRequestException badHttpEx => (
+            BadHttpRequestException badHttpEx when badHttpEx.StatusCode == StatusCodes.Status413PayloadTooLarge => (
+                StatusCodes.Status413PayloadTooLarge,
+                "Anfrage zu groß",
+                "Die gesendete Anfrage überschreitet die zulässige Größe."),
+            BadHttpRequestException badHttpEx when badHttpEx.StatusCode < StatusCodes.Status500InternalServerError => (
                 badHttpEx.StatusCode,
-                badHttpEx.StatusCode == StatusCodes.Status413PayloadTooLarge
-                    ? "Anfrage zu groß"
-                    : "Ungültige HTTP-Anfrage",
-                badHttpEx.Message),
+                "Ungültige HTTP-Anfrage",
+                "Die Anfrage konnte nicht verarbeitet werden."),
             _ => (
                 StatusCodes.Status500InternalServerError,
                 "Unerwarteter Serverfehler",
@@ -56,7 +63,11 @@ public sealed class DomainExceptionHandler : IExceptionHandler
             Instance = httpContext.Request.Path
         };
 
-        await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(
+            problemDetails,
+            options: null,
+            contentType: "application/problem+json",
+            cancellationToken: cancellationToken);
         return true;
     }
 }

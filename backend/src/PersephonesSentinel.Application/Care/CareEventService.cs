@@ -1,6 +1,7 @@
 using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Domain.Entities;
+using PersephonesSentinel.Domain.Enums;
 using PersephonesSentinel.Domain.Exceptions;
 
 namespace PersephonesSentinel.Application.Care;
@@ -63,8 +64,11 @@ public sealed class CareEventService
         UpdateCareEventRequest request,
         CancellationToken cancellationToken)
     {
-        var careEvent = await _careEventRepository.GetByIdAsync(careEventId, cancellationToken)
+        var plantId = await _careEventRepository.GetPlantIdByEventIdAsync(careEventId, cancellationToken)
             ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
+
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken)
+            ?? throw new EntityNotFoundException("Pflanze", plantId);
 
         Fertilizer? fertilizer = null;
         if (request.FertilizerId.HasValue)
@@ -73,7 +77,8 @@ public sealed class CareEventService
                 ?? throw new EntityNotFoundException("Dünger", request.FertilizerId.Value);
         }
 
-        careEvent.Update(
+        var careEvent = plant.UpdateCareEvent(
+            careEventId: careEventId,
             occurredAtUtc: request.OccurredAtUtc,
             waterAmountMl: request.WaterAmountMl,
             fertilizerId: request.FertilizerId,
@@ -85,7 +90,7 @@ public sealed class CareEventService
             notes: request.Notes,
             nowUtc: _clock.UtcNow);
 
-        await _careEventRepository.SaveChangesAsync(cancellationToken);
+        await _plantRepository.SaveChangesAsync(cancellationToken);
         return PlantService.MapCareEvent(careEvent, fertilizer?.Name);
     }
 
@@ -94,11 +99,14 @@ public sealed class CareEventService
         CancelCareEventRequest? request,
         CancellationToken cancellationToken)
     {
-        var careEvent = await _careEventRepository.GetByIdAsync(careEventId, cancellationToken)
+        var plantId = await _careEventRepository.GetPlantIdByEventIdAsync(careEventId, cancellationToken)
             ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
 
-        careEvent.Cancel(request?.Reason, _clock.UtcNow);
-        await _careEventRepository.SaveChangesAsync(cancellationToken);
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken)
+            ?? throw new EntityNotFoundException("Pflanze", plantId);
+
+        var careEvent = plant.CancelCareEvent(careEventId, request?.Reason, _clock.UtcNow);
+        await _plantRepository.SaveChangesAsync(cancellationToken);
         return PlantService.MapCareEvent(careEvent, careEvent.Fertilizer?.Name);
     }
 
@@ -109,6 +117,12 @@ public sealed class CareEventService
         if (request?.Items is null || request.Items.Count == 0)
         {
             throw new DomainValidationException("Eine Sammelaktion muss mindestens eine Pflanze enthalten.");
+        }
+
+        if (request.EventType is not (CareEventType.Watering or CareEventType.Fertilizing))
+        {
+            throw new DomainValidationException(
+                "Sammelaktionen unterstützen aktuell Gießen (Watering) und Düngen (Fertilizing).");
         }
 
         if (request.Items.Count > MaxBulkItems)
@@ -139,20 +153,30 @@ public sealed class CareEventService
             }
         }
 
-        // Validate referenced fertilizers up front
-        var fertilizerIds = request.Items
-            .Select(i => i.FertilizerId ?? request.DefaultFertilizerId)
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToList();
-
+        // Batch-load referenced fertilizers (only for Fertilizing)
         var fertilizersById = new Dictionary<Guid, Fertilizer>();
-        foreach (var fertId in fertilizerIds)
+        if (request.EventType == CareEventType.Fertilizing)
         {
-            var fert = await _fertilizerRepository.GetByIdAsync(fertId, cancellationToken)
-                ?? throw new EntityNotFoundException("Dünger", fertId);
-            fertilizersById[fertId] = fert;
+            var fertilizerIds = request.Items
+                .Select(i => i.FertilizerId ?? request.DefaultFertilizerId)
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToList();
+
+            if (fertilizerIds.Count > 0)
+            {
+                var fertilizers = await _fertilizerRepository.GetByIdsAsync(fertilizerIds, cancellationToken);
+                fertilizersById = fertilizers.ToDictionary(f => f.Id);
+
+                foreach (var fertId in fertilizerIds)
+                {
+                    if (!fertilizersById.ContainsKey(fertId))
+                    {
+                        throw new EntityNotFoundException("Dünger", fertId);
+                    }
+                }
+            }
         }
 
         var nowUtc = _clock.UtcNow;
@@ -161,10 +185,12 @@ public sealed class CareEventService
         foreach (var item in request.Items)
         {
             var plant = plantsById[item.PlantId];
-            var effectiveFertilizerId = item.FertilizerId ?? request.DefaultFertilizerId;
-            var effectiveDosage = string.IsNullOrWhiteSpace(item.DosageText)
-                ? request.DefaultDosageText
-                : item.DosageText;
+            var isFertilizing = request.EventType == CareEventType.Fertilizing;
+            var effectiveFertilizerId = isFertilizing ? (item.FertilizerId ?? request.DefaultFertilizerId) : null;
+            var effectiveDosage = isFertilizing
+                ? (string.IsNullOrWhiteSpace(item.DosageText) ? request.DefaultDosageText : item.DosageText)
+                : null;
+            var effectiveWaterAmount = request.EventType == CareEventType.Watering ? item.WaterAmountMl : null;
             var effectiveNotes = string.IsNullOrWhiteSpace(item.Notes)
                 ? request.DefaultNotes
                 : item.Notes;
@@ -173,7 +199,7 @@ public sealed class CareEventService
                 eventType: request.EventType,
                 occurredAtUtc: request.OccurredAtUtc,
                 nowUtc: nowUtc,
-                waterAmountMl: item.WaterAmountMl,
+                waterAmountMl: effectiveWaterAmount,
                 fertilizerId: effectiveFertilizerId,
                 dosageText: effectiveDosage,
                 notes: effectiveNotes);

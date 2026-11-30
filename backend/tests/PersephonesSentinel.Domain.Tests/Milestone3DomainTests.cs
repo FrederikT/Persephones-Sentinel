@@ -137,5 +137,44 @@ public sealed class Milestone3DomainTests
             plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, repottingPreFertilized: true, preFertilizedDurationWeeks: 0));
         Assert.Throws<DomainValidationException>(() =>
             plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, repottingPreFertilized: true, preFertilizedDurationWeeks: 53));
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Repotting, FixedNow, FixedNow, repottingPreFertilized: false, preFertilizedDurationWeeks: 4));
+    }
+
+    [Fact]
+    public void Repotting_RetroactiveAndCancel_KeepPlantSubstrateConsistentThroughAggregate()
+    {
+        var plant = Plant.Create("Monsti", null, null, "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, FixedNow.AddDays(-60));
+        var recent = plant.RecordCareEvent(CareEventType.Repotting, FixedNow.AddDays(-2), FixedNow, newSubstrateType: SubstrateType.AroidMix);
+        Assert.Equal(SubstrateType.AroidMix, plant.SubstrateType);
+
+        // Older retroactive repotting must NOT overwrite newer substrate
+        var older = plant.RecordCareEvent(CareEventType.Repotting, FixedNow.AddDays(-30), FixedNow, newSubstrateType: SubstrateType.OrchidBark);
+        Assert.Equal(SubstrateType.AroidMix, plant.SubstrateType);
+
+        // Cancelling the newer repotting falls back to the older active repotting's substrate
+        plant.CancelCareEvent(recent.Id, "Fehleintrag", FixedNow);
+        Assert.Equal(SubstrateType.OrchidBark, plant.SubstrateType);
+
+        // Updating the remaining active repotting updates plant substrate
+        plant.UpdateCareEvent(older.Id, FixedNow.AddDays(-25), null, null, null, null, null, SubstrateType.MineralSubstrate, null, null, FixedNow);
+        Assert.Equal(SubstrateType.MineralSubstrate, plant.SubstrateType);
+    }
+
+    [Fact]
+    public void CareEvent_MismatchedTypeFieldsAndArchivedPlant_Rejected()
+    {
+        var plant = Plant.Create("Test", null, null, null, SubstrateType.Unknown, null, null, FixedNow);
+
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Fertilizing, FixedNow, FixedNow, waterAmountMl: 100));
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Watering, FixedNow, FixedNow, dosageText: "5ml"));
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordCareEvent(CareEventType.Watering, default(DateTimeOffset), FixedNow));
+
+        plant.Archive(FixedNow);
+        Assert.Throws<DomainValidationException>(() =>
+            plant.RecordWatering(FixedNow, 100, null, FixedNow));
     }
 }

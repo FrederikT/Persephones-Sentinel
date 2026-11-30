@@ -138,16 +138,19 @@ public static class PlantCareEvaluator
         var lastWatering = activeEvents
             .Where(e => e.EventType == CareEventType.Watering)
             .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();
 
         var lastFertilizing = activeEvents
             .Where(e => e.EventType == CareEventType.Fertilizing)
             .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();
 
         var lastRepotting = activeEvents
             .Where(e => e.EventType == CareEventType.Repotting)
             .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();
 
         DateTimeOffset? lastWateredAtUtc = lastWatering?.OccurredAtUtc;
@@ -283,7 +286,7 @@ public static class PlantCareEvaluator
             }
         }
 
-        if (lastFertilizing?.Fertilizer?.EffectDurationDays is int effectDays)
+        if (lastFertilizing is { FertilizerId: not null, Fertilizer.EffectDurationDays: int effectDays })
         {
             var daysSinceFertilizing = Math.Max(0, (int)Math.Floor((utcNow - lastFertilizing.OccurredAtUtc).TotalDays));
             if (daysSinceFertilizing < effectDays)

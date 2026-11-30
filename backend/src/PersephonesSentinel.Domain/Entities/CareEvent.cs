@@ -11,6 +11,7 @@ public sealed class CareEvent
     public const int MaxCustomLabelLength = 80;
     public const int MaxCancellationReasonLength = 300;
     public const int MaxPreFertilizedWeeks = 52;
+    public static readonly DateTimeOffset MinOccurredAtUtc = new(1900, 1, 1, 0, 0, 0, TimeSpan.Zero);
     public static readonly TimeSpan AllowedFutureClockSkew = TimeSpan.FromMinutes(5);
 
     private CareEvent()
@@ -86,8 +87,12 @@ public sealed class CareEvent
             occurredAtUtc,
             recordedAtUtc,
             waterAmountMl,
+            fertilizerId,
+            dosageText,
+            repottingPreFertilized,
             preFertilizedDurationWeeks,
-            newSubstrateType);
+            newSubstrateType,
+            customEventLabel);
 
         return new CareEvent
         {
@@ -95,16 +100,22 @@ public sealed class CareEvent
             PlantId = plantId,
             ContainerId = containerId,
             EventType = eventType,
-            CustomEventLabel = NormalizeOptional(customEventLabel, MaxCustomLabelLength, "Ereignisbezeichnung"),
+            CustomEventLabel = eventType == CareEventType.Note
+                ? NormalizeOptional(customEventLabel, MaxCustomLabelLength, "Ereignisbezeichnung")
+                : null,
             OccurredAtUtc = occurredAtUtc.ToUniversalTime(),
             RecordedAtUtc = recordedAtUtc.ToUniversalTime(),
             UpdatedAtUtc = null,
-            WaterAmountMl = waterAmountMl,
-            FertilizerId = fertilizerId,
-            DosageText = NormalizeOptional(dosageText, MaxDosageTextLength, "Dosierung"),
-            RepottingPreFertilized = repottingPreFertilized,
-            PreFertilizedDurationWeeks = preFertilizedDurationWeeks,
-            NewSubstrateType = newSubstrateType,
+            WaterAmountMl = eventType == CareEventType.Watering ? waterAmountMl : null,
+            FertilizerId = eventType == CareEventType.Fertilizing ? fertilizerId : null,
+            DosageText = eventType == CareEventType.Fertilizing
+                ? NormalizeOptional(dosageText, MaxDosageTextLength, "Dosierung")
+                : null,
+            RepottingPreFertilized = eventType == CareEventType.Repotting ? repottingPreFertilized : null,
+            PreFertilizedDurationWeeks = eventType == CareEventType.Repotting && repottingPreFertilized == true
+                ? preFertilizedDurationWeeks
+                : null,
+            NewSubstrateType = eventType == CareEventType.Repotting ? newSubstrateType : null,
             Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen"),
             IsCancelled = false,
             CancelledAtUtc = null,
@@ -134,17 +145,34 @@ public sealed class CareEvent
             occurredAtUtc,
             nowUtc,
             waterAmountMl,
+            fertilizerId,
+            dosageText,
+            repottingPreFertilized,
             preFertilizedDurationWeeks,
-            newSubstrateType);
+            newSubstrateType,
+            customEventLabel);
 
         OccurredAtUtc = occurredAtUtc.ToUniversalTime();
-        WaterAmountMl = waterAmountMl;
-        FertilizerId = fertilizerId;
-        DosageText = NormalizeOptional(dosageText, MaxDosageTextLength, "Dosierung");
-        RepottingPreFertilized = repottingPreFertilized;
-        PreFertilizedDurationWeeks = preFertilizedDurationWeeks;
-        NewSubstrateType = newSubstrateType;
-        CustomEventLabel = NormalizeOptional(customEventLabel, MaxCustomLabelLength, "Ereignisbezeichnung");
+        WaterAmountMl = EventType == CareEventType.Watering ? waterAmountMl : null;
+
+        var effectiveFertilizerId = EventType == CareEventType.Fertilizing ? fertilizerId : null;
+        if (Fertilizer is not null && Fertilizer.Id != effectiveFertilizerId)
+        {
+            Fertilizer = null;
+        }
+        FertilizerId = effectiveFertilizerId;
+
+        DosageText = EventType == CareEventType.Fertilizing
+            ? NormalizeOptional(dosageText, MaxDosageTextLength, "Dosierung")
+            : null;
+        RepottingPreFertilized = EventType == CareEventType.Repotting ? repottingPreFertilized : null;
+        PreFertilizedDurationWeeks = EventType == CareEventType.Repotting && repottingPreFertilized == true
+            ? preFertilizedDurationWeeks
+            : null;
+        NewSubstrateType = EventType == CareEventType.Repotting ? newSubstrateType : null;
+        CustomEventLabel = EventType == CareEventType.Note
+            ? NormalizeOptional(customEventLabel, MaxCustomLabelLength, "Ereignisbezeichnung")
+            : null;
         Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen");
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }
@@ -168,12 +196,21 @@ public sealed class CareEvent
         DateTimeOffset occurredAtUtc,
         DateTimeOffset referenceNowUtc,
         int? waterAmountMl,
+        Guid? fertilizerId,
+        string? dosageText,
+        bool? repottingPreFertilized,
         int? preFertilizedDurationWeeks,
-        SubstrateType? newSubstrateType)
+        SubstrateType? newSubstrateType,
+        string? customEventLabel)
     {
         if (!Enum.IsDefined(eventType))
         {
             throw new DomainValidationException("Ungültiger Pflegeereignistyp.");
+        }
+
+        if (occurredAtUtc == default || occurredAtUtc.ToUniversalTime() < MinOccurredAtUtc)
+        {
+            throw new DomainValidationException("Ein gültiger Zeitpunkt für das Pflegeereignis ist erforderlich.");
         }
 
         var occurredUtc = occurredAtUtc.ToUniversalTime();
@@ -185,22 +222,53 @@ public sealed class CareEvent
                 "Der Zeitpunkt eines Pflegeereignisses darf nicht in der Zukunft liegen.");
         }
 
-        if (waterAmountMl.HasValue && (waterAmountMl.Value <= 0 || waterAmountMl.Value > MaxWaterAmountMl))
+        if (waterAmountMl.HasValue)
         {
-            throw new DomainValidationException(
-                $"Die Gießmenge muss zwischen 1 und {MaxWaterAmountMl} ml liegen oder leer bleiben.");
+            if (eventType != CareEventType.Watering)
+            {
+                throw new DomainValidationException("Eine Gießmenge ist nur bei Gießereignissen zulässig.");
+            }
+
+            if (waterAmountMl.Value <= 0 || waterAmountMl.Value > MaxWaterAmountMl)
+            {
+                throw new DomainValidationException(
+                    $"Die Gießmenge muss zwischen 1 und {MaxWaterAmountMl} ml liegen oder leer bleiben.");
+            }
         }
 
-        if (preFertilizedDurationWeeks.HasValue &&
-            (preFertilizedDurationWeeks.Value < 1 || preFertilizedDurationWeeks.Value > MaxPreFertilizedWeeks))
+        if ((fertilizerId.HasValue || !string.IsNullOrWhiteSpace(dosageText)) && eventType != CareEventType.Fertilizing)
         {
-            throw new DomainValidationException(
-                $"Die Vordüngungsdauer muss zwischen 1 und {MaxPreFertilizedWeeks} Wochen liegen oder leer bleiben.");
+            throw new DomainValidationException("Dünger und Dosierung sind nur bei Düngeereignissen zulässig.");
+        }
+
+        if ((repottingPreFertilized.HasValue || preFertilizedDurationWeeks.HasValue || newSubstrateType.HasValue) &&
+            eventType != CareEventType.Repotting)
+        {
+            throw new DomainValidationException("Umtopf- und Substratangaben sind nur bei Umtopfereignissen zulässig.");
+        }
+
+        if (preFertilizedDurationWeeks.HasValue)
+        {
+            if (repottingPreFertilized != true)
+            {
+                throw new DomainValidationException("Eine Vordüngungsdauer darf nur bei vorgedüngtem Substrat angegeben werden.");
+            }
+
+            if (preFertilizedDurationWeeks.Value < 1 || preFertilizedDurationWeeks.Value > MaxPreFertilizedWeeks)
+            {
+                throw new DomainValidationException(
+                    $"Die Vordüngungsdauer muss zwischen 1 und {MaxPreFertilizedWeeks} Wochen liegen oder leer bleiben.");
+            }
         }
 
         if (newSubstrateType.HasValue && !Enum.IsDefined(newSubstrateType.Value))
         {
             throw new DomainValidationException("Ungültiger Substrattyp.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(customEventLabel) && eventType != CareEventType.Note)
+        {
+            throw new DomainValidationException("Eine freie Ereignisbezeichnung ist nur bei freien Pflegenotizen zulässig.");
         }
     }
 

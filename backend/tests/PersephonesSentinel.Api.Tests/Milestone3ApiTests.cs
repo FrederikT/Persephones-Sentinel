@@ -173,6 +173,17 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
             new UpdateCareEventRequest(OccurredAtUtc: DateTimeOffset.UtcNow, Notes: "Sollte scheitern"),
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, editCancelledResp.StatusCode);
+
+        // Missing OccurredAtUtc (default 0001-01-01) must be rejected with 400
+        var repotEvent = detailAfterCancel.CareEvents.First(e => e.EventType == CareEventType.Repotting);
+        var defaultDateResp = await _client.PutAsync(
+            $"/api/v1/care-events/{repotEvent.Id}",
+            new StringContent("""{"notes":"ohne Datum"}""", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, defaultDateResp.StatusCode);
+
+        // Cancel with empty body succeeds (EmptyBodyBehavior.Allow) and syncs Plant.SubstrateType
+        var emptyCancelResp = await _client.PostAsync($"/api/v1/care-events/{repotEvent.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, emptyCancelResp.StatusCode);
     }
 
     [Fact]
@@ -229,6 +240,13 @@ public sealed class Milestone3ApiTests : IAsyncLifetime
             new BulkCareEventsRequest(CareEventType.Watering, null, null, null, null, []),
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, emptyBulkResp.StatusCode);
+
+        // Unsupported bulk EventType (e.g. ManualCheck before M4) rejected with 400
+        var unsupportedBulkResp = await _client.PostAsJsonAsync(
+            "/api/v1/care-events/bulk",
+            new BulkCareEventsRequest(CareEventType.ManualCheck, null, null, null, null, [new BulkCareEventItemRequest(p1.Id)]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, unsupportedBulkResp.StatusCode);
     }
 
     [Fact]

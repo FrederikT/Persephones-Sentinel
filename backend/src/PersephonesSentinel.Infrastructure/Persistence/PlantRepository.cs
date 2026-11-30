@@ -91,8 +91,6 @@ public sealed class PlantRepository : IPlantRepository
         }
 
         return await _dbContext.Plants
-            .AsSplitQuery()
-            .Include(p => p.CareEvents)
             .Where(p => ids.Contains(p.Id))
             .ToListAsync(cancellationToken);
     }

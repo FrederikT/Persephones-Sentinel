@@ -212,6 +212,12 @@ public sealed class Plant
         string? customEventLabel = null,
         string? notes = null)
     {
+        if (IsArchived)
+        {
+            throw new DomainValidationException(
+                "Für archivierte Pflanzen können keine neuen Pflegeereignisse erfasst werden.");
+        }
+
         var careEvent = CareEvent.Create(
             plantId: Id,
             eventType: eventType,
@@ -229,13 +235,77 @@ public sealed class Plant
 
         _careEvents.Add(careEvent);
 
-        if (eventType == CareEventType.Repotting && newSubstrateType.HasValue && ContainerId is null)
+        if (eventType == CareEventType.Repotting && ContainerId is null)
         {
-            SubstrateType = newSubstrateType.Value;
+            SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType);
         }
 
         UpdatedAtUtc = nowUtc.ToUniversalTime();
         return careEvent;
+    }
+
+    public CareEvent UpdateCareEvent(
+        Guid careEventId,
+        DateTimeOffset occurredAtUtc,
+        int? waterAmountMl,
+        Guid? fertilizerId,
+        string? dosageText,
+        bool? repottingPreFertilized,
+        int? preFertilizedDurationWeeks,
+        SubstrateType? newSubstrateType,
+        string? customEventLabel,
+        string? notes,
+        DateTimeOffset nowUtc)
+    {
+        var careEvent = _careEvents.FirstOrDefault(e => e.Id == careEventId)
+            ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
+
+        careEvent.Update(
+            occurredAtUtc,
+            waterAmountMl,
+            fertilizerId,
+            dosageText,
+            repottingPreFertilized,
+            preFertilizedDurationWeeks,
+            newSubstrateType,
+            customEventLabel,
+            notes,
+            nowUtc);
+
+        if (careEvent.EventType == CareEventType.Repotting && ContainerId is null)
+        {
+            SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType.Unknown);
+        }
+
+        UpdatedAtUtc = nowUtc.ToUniversalTime();
+        return careEvent;
+    }
+
+    public CareEvent CancelCareEvent(Guid careEventId, string? reason, DateTimeOffset nowUtc)
+    {
+        var careEvent = _careEvents.FirstOrDefault(e => e.Id == careEventId)
+            ?? throw new EntityNotFoundException("Pflegeereignis", careEventId);
+
+        careEvent.Cancel(reason, nowUtc);
+
+        if (careEvent.EventType == CareEventType.Repotting && ContainerId is null)
+        {
+            SyncSubstrateFromLatestRepotting(fallbackSubstrate: SubstrateType.Unknown);
+        }
+
+        UpdatedAtUtc = nowUtc.ToUniversalTime();
+        return careEvent;
+    }
+
+    private void SyncSubstrateFromLatestRepotting(SubstrateType fallbackSubstrate)
+    {
+        var latestWithSubstrate = _careEvents
+            .Where(e => !e.IsCancelled && e.EventType == CareEventType.Repotting && e.NewSubstrateType.HasValue)
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.RecordedAtUtc)
+            .FirstOrDefault();
+
+        SubstrateType = latestWithSubstrate?.NewSubstrateType ?? fallbackSubstrate;
     }
 
     public CareEvent RecordWatering(

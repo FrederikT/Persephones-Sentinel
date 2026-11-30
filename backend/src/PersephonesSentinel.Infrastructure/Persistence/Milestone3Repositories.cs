@@ -27,6 +27,21 @@ public sealed class FertilizerRepository : IFertilizerRepository
     public Task<Fertilizer?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         _dbContext.Fertilizers.FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Fertilizer>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await _dbContext.Fertilizers
+            .AsNoTracking()
+            .Where(f => ids.Contains(f.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public Task AddAsync(Fertilizer fertilizer, CancellationToken cancellationToken) =>
         _dbContext.Fertilizers.AddAsync(fertilizer, cancellationToken).AsTask();
 
@@ -43,11 +58,12 @@ public sealed class CareEventRepository : ICareEventRepository
         _dbContext = dbContext;
     }
 
-    public Task<CareEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
-        _dbContext.CareEvents
-            .Include(e => e.Fertilizer)
-            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
-
-    public Task SaveChangesAsync(CancellationToken cancellationToken) =>
-        _dbContext.SaveChangesAsync(cancellationToken);
+    public async Task<Guid?> GetPlantIdByEventIdAsync(Guid careEventId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.CareEvents
+            .AsNoTracking()
+            .Where(e => e.Id == careEventId)
+            .Select(e => (Guid?)e.PlantId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 }
