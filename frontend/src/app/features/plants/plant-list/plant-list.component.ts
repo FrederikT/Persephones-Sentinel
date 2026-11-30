@@ -454,6 +454,11 @@ export class PlantListComponent implements OnInit {
       .subscribe((plants) => {
         if (plants !== null) {
           this.plants.set(plants);
+          const visibleActiveIds = new Set(plants.filter((p) => !p.isArchived).map((p) => p.id));
+          const pruned = new Set([...this.selectedIds()].filter((id) => visibleActiveIds.has(id)));
+          if (pruned.size !== this.selectedIds().size) {
+            this.selectedIds.set(pruned);
+          }
           this.loading.set(false);
         }
       });
@@ -494,8 +499,12 @@ export class PlantListComponent implements OnInit {
     return this.plants().filter((p) => !p.isArchived);
   }
 
+  selectedVisiblePlants(): PlantSummary[] {
+    return this.activeVisiblePlants().filter((p) => this.selectedIds().has(p.id));
+  }
+
   selectedCount(): number {
-    return this.selectedIds().size;
+    return this.selectedVisiblePlants().length;
   }
 
   isSelected(id: string): boolean {
@@ -521,7 +530,7 @@ export class PlantListComponent implements OnInit {
   }
 
   openBulkDialog(): void {
-    const selectedPlants = this.plants().filter((p) => !p.isArchived && this.selectedIds().has(p.id));
+    const selectedPlants = this.selectedVisiblePlants();
     if (selectedPlants.length === 0 || this.bulkSubmitting()) {
       return;
     }
