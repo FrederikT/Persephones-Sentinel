@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://persephones-sentinel.local/schemas/sensor-ingest-v1.schema.json",
+  "title": "Persephone's Sentinel Sensor Ingest Payload (v1.0)",
+  "description": "Language-neutral, versioned HTTP/JSON ingest envelope for optional soil moisture sensors and future room climate interoperability.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "sourceSystem", "readings"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Contract version identifier."
+    },
+    "sourceSystem": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+      "description": "Stable lowercase identifier of the sending system (e.g. 'http-push', 'zigbee2mqtt', 'home-assistant', 'room-climate')."
+    },
+    "readings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/sensorReading"
+      }
+    }
+  },
+  "$defs": {
+    "sensorReading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "externalDeviceId",
+        "observedAtUtc",
+        "metric",
+        "value",
+        "unit",
+        "valueKind"
+      ],
+      "properties": {
+        "externalDeviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Stable hardware or source-scoped device identifier. Uniquely identifies a sensor together with sourceSystem."
+        },
+        "observedAtUtc": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Measurement timestamp in UTC (ISO 8601 with 'Z' or explicit offset)."
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "soil_moisture",
+            "battery",
+            "air_temperature",
+            "relative_humidity",
+            "illuminance",
+            "co2"
+          ],
+          "description": "Standardized metric key. V1.0 evaluates 'soil_moisture' and 'battery'; climate metrics are accepted and ignored cleanly."
+        },
+        "value": {
+          "type": "number",
+          "description": "Finite numeric measurement value."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Explicit measurement unit (e.g. 'raw', '%', 'mV', 'C', 'lx', 'ppm')."
+        },
+        "valueKind": {
+          "type": "string",
+          "enum": ["raw", "calibrated", "physical"],
+          "description": "'raw' for unmodified sensor output (e.g. ADC counts), 'calibrated' for device-calibrated moisture, 'physical' for standard physical units."
+        },
+        "quality": {
+          "type": "string",
+          "enum": ["valid", "suspect", "out_of_range"],
+          "default": "valid",
+          "description": "Data quality indicator supplied by the source or collector."
+        },
+        "availability": {
+          "type": "string",
+          "enum": ["online", "offline", "unknown"],
+          "description": "Optional sensor reachability state reported alongside the reading."
+        },
+        "externalReadingId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional source-side message or reading identifier for traceability."
+        }
+      }
+    }
+  }
+}

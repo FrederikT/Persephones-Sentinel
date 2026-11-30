@@ -86,7 +86,7 @@ Die Abhängigkeiten zeigen strikt nach innen:
 5. Das Backend berechnet `LastWateredAtUtc` und den qualitativen Status neu, ohne erfundene Bodenfeuchte-Prozentwerte auszugeben.
 
 ### 3.2 Erweiterungspunkte für Folge-Meilensteine
-- **Sensorik:** Neue Transportwege (HTTP-Ingest, MQTT) implementieren das Adapter-Interface und liefern Rohmessungen an den Anwendungsdienst; die fachliche Bewertung bleibt zentral in der Domäne.
+- **Sensorik & Raumklima-Interoperabilität (ADR 0006):** Optionaler, standardmäßig deaktivierter HTTP-JSON-Ingest-Endpunkt (`POST /api/v1/sensors/readings`, `schemaVersion: "1.0"`, siehe `docs/contracts/sensor-ingest-v1.schema.json` und `docs/SENSOR_INTEROPERABILITY.md`). Sensoren werden über `(SourceSystem, ExternalDeviceId)` identifiziert; Rohwerte bleiben append-only und von versionierten Sentinel-Kalibrierungen getrennt. Authentifizierung via `X-Api-Key` (zeitkonstant) ist bei aktiviertem Ingest standardmäßig verpflichtend. Raumklimamessgrößen (`air_temperature`, `relative_humidity`, `illuminance`, `co2`) sind im Vertrag für künftige unabhängige Konsumenten/Lieferanten reserviert, ohne dass eine Code- oder Laufzeitkopplung entsteht.
 - **Pflanzenprofile:** Lokale Wissensbasis wird per JSON-Importer erweiterbar gehalten; `PlantProfileOverride` schützt individuelle Einstellungen vor Katalog-Updates.
 - **Benachrichtigungen:** Hintergrunddienst (`IHostedService`) prüft periodisch fällige Aufgaben und leitet Meldungen an konfigurierte `INotificationChannel`-Implementierungen weiter.
 - **Backup & Restore:** Konsistenter SQLite-Snapshot (`VACUUM INTO`) kombiniert mit Originalfotos und SHA-256-Manifest in einem versionierten Archiv.

@@ -85,14 +85,15 @@ PersephonesSentinel/
 ---
 
 ### Meilenstein 4 – Manuelle Feuchtigkeitskontrollen & optionale Sensorik
-**Ziel:** Pflanzenabhängige manuelle Feuchtigkeitskontrollen (z. B. Orchidee in Rinde), Sensorverwaltung als eigenständige Geräte, zeitlich historisierte Sensorzuordnungen, optionale Kalibrierung unter Erhalt aller Rohwerte, qualitative Feuchtigkeitsstufen, Aktualitäts-/Erreichbarkeitsüberwachung und HTTP-Sensor-Ingest-Adapter.
+**Ziel:** Pflanzenabhängige manuelle Feuchtigkeitskontrollen (z. B. Orchidee in Rinde), Sensorverwaltung als eigenständige Geräte `(SourceSystem, ExternalDeviceId)`, zeitlich historisierte Sensorzuordnungen, optionale versionierte Kalibrierung unter Erhalt aller Rohwerte, qualitative Feuchtigkeitsstufen, Aktualitäts-/Erreichbarkeitsüberwachung, Aufbewahrungsbegrenzung für Rohmessungen sowie ein versionierter, per API-Key abgesicherter HTTP-JSON-Ingest-Endpunkt gemäß ADR 0006.
 
 - **Abgedeckte Anforderungen:**
   - `PS-SE-002` bis `PS-SE-009`, `PS-SE-011` bis `PS-SE-013`
   - `PS-AR-006`, `PS-AR-007`
+  - `PS-SC-001` bis `PS-SC-004` (Ingest-Absicherung vorab in M4 gemäß ADR 0006)
   - Geschäftsregeln: `PS-RU-003`, `PS-RU-004`, `PS-RU-005`
 - **Verknüpfte Qualitätsszenarien:** `QS-01`, `QS-03`, `QS-10`
-- **Status:** Offen
+- **Status:** In Arbeit
 
 ---
 

@@ -1,8 +1,9 @@
 # ADR 0002: Optionale Sensoranbindung über austauschbare Adapter
 
-- **Status:** Akzeptiert
+- **Status:** Akzeptiert (konkretisiert und teilweise abgelöst durch [ADR 0006](0006-sensor-interoperability-and-ingest-contract.md))
 - **Datum:** 2026-11-30
 - **Bezug:** `PS-SE-001` bis `PS-SE-013`, `PS-AR-005` bis `PS-AR-007`, Abschnitt 10.1 & 10.2
+- **Siehe auch:** [ADR 0006: Sensor-Interoperabilität, versionierter HTTP-JSON-Ingest-Vertrag und Ingest-Absicherung](0006-sensor-interoperability-and-ingest-contract.md)
 
 ## Kontext
 
