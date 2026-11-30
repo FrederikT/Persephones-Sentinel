@@ -1,0 +1,165 @@
+import { Component, inject } from '@angular/core';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import {
+  PlantDetail,
+  SUBSTRATE_OPTIONS,
+  SubstrateType,
+  UpsertPlantRequest
+} from '../../../core/models/plant.models';
+
+export interface PlantFormDialogData {
+  plant?: PlantDetail;
+}
+
+function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | null {
+  const nickname = (group.get('nickname')?.value as string | null)?.trim();
+  const commonName = (group.get('commonName')?.value as string | null)?.trim();
+  const speciesName = (group.get('speciesName')?.value as string | null)?.trim();
+  return nickname || commonName || speciesName ? null : { missingName: true };
+}
+
+@Component({
+  selector: 'ps-plant-form-dialog',
+  standalone: true,
+  imports: [
+    ReactiveFormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatButtonModule
+  ],
+  template: `
+    <h2 mat-dialog-title>{{ isEdit ? 'Pflanze bearbeiten' : 'Neue Pflanze anlegen' }}</h2>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <mat-dialog-content class="ps-form-grid">
+        <p class="ps-form-hint">
+          Du kannst eine Pflanze auch ohne vollständige Artbestimmung anlegen – mindestens ein Name genügt.
+        </p>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Spitzname (optional)</mat-label>
+          <input matInput formControlName="nickname" placeholder="z. B. Alfons" maxlength="120" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Trivialname (optional)</mat-label>
+          <input matInput formControlName="commonName" placeholder="z. B. Fensterblatt" maxlength="120" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Botanischer Name (optional)</mat-label>
+          <input matInput formControlName="speciesName" placeholder="z. B. Monstera deliciosa" maxlength="120" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Raum / Standort (optional)</mat-label>
+          <input matInput formControlName="locationName" placeholder="z. B. Wohnzimmer" maxlength="100" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Substrat</mat-label>
+          <mat-select formControlName="substrateType">
+            @for (option of substrateOptions; track option.value) {
+              <mat-option [value]="option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Substratnotiz (optional)</mat-label>
+          <input matInput formControlName="substrateNotes" placeholder="z. B. Pinienrinde + Perlit" maxlength="2000" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="ps-form-grid__full">
+          <mat-label>Notizen (optional)</mat-label>
+          <textarea matInput formControlName="notes" rows="3" maxlength="2000"></textarea>
+        </mat-form-field>
+
+        @if (form.touched && form.hasError('missingName')) {
+          <p class="ps-validation-error" role="alert">
+            Bitte gib mindestens einen Spitznamen, Trivialnamen oder botanischen Namen an.
+          </p>
+        }
+      </mat-dialog-content>
+
+      <mat-dialog-actions align="end">
+        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
+          {{ isEdit ? 'Speichern' : 'Anlegen' }}
+        </button>
+      </mat-dialog-actions>
+    </form>
+  `,
+  styles: [`
+    .ps-form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.5rem 0.9rem;
+      padding-top: 0.4rem;
+    }
+
+    .ps-form-hint,
+    .ps-form-grid__full,
+    .ps-validation-error {
+      grid-column: 1 / -1;
+    }
+
+    .ps-form-hint {
+      margin: 0 0 0.4rem;
+      font-size: 0.875rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-validation-error {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--ps-danger-fg);
+    }
+  `]
+})
+export class PlantFormDialogComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly dialogRef = inject(MatDialogRef<PlantFormDialogComponent, UpsertPlantRequest>);
+  private readonly data = inject<PlantFormDialogData | null>(MAT_DIALOG_DATA, { optional: true });
+
+  readonly isEdit = Boolean(this.data?.plant);
+  readonly substrateOptions = SUBSTRATE_OPTIONS;
+
+  readonly form = this.fb.group(
+    {
+      nickname: [this.data?.plant?.nickname ?? ''],
+      commonName: [this.data?.plant?.commonName ?? ''],
+      speciesName: [this.data?.plant?.speciesName ?? ''],
+      locationName: [this.data?.plant?.locationName ?? ''],
+      substrateType: [this.data?.plant?.substrateType ?? ('Unknown' as SubstrateType)],
+      substrateNotes: [this.data?.plant?.substrateNotes ?? ''],
+      notes: [this.data?.plant?.notes ?? '']
+    },
+    { validators: [atLeastOneNameValidator] }
+  );
+
+  submit(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.form.getRawValue();
+    this.dialogRef.close({
+      nickname: raw.nickname?.trim() || null,
+      commonName: raw.commonName?.trim() || null,
+      speciesName: raw.speciesName?.trim() || null,
+      locationName: raw.locationName?.trim() || null,
+      substrateType: raw.substrateType ?? 'Unknown',
+      substrateNotes: raw.substrateNotes?.trim() || null,
+      notes: raw.notes?.trim() || null
+    });
+  }
+}

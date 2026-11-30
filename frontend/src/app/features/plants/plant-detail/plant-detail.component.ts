@@ -1,0 +1,464 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  PlantDetail,
+  formatActionLabel,
+  formatMoistureStatusLabel,
+  formatSensorSuitabilityLabel,
+  formatSubstrateLabel
+} from '../../../core/models/plant.models';
+import { PlantApiService } from '../../../core/services/plant-api.service';
+import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
+import { WateringDialogComponent } from '../watering-dialog/watering-dialog.component';
+
+@Component({
+  selector: 'ps-plant-detail',
+  standalone: true,
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatDialogModule,
+    MatIconModule,
+    MatProgressSpinnerModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <div class="ps-back-row">
+      <a mat-button routerLink="/">
+        <mat-icon>arrow_back</mat-icon>
+        Zurück zur Übersicht
+      </a>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="ps-error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button mat-stroked-button type="button" (click)="loadPlant()">Erneut versuchen</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="ps-detail-loading">
+        <mat-spinner diameter="36" />
+        <p>Pflanze wird geladen…</p>
+      </div>
+    } @else if (plant(); as p) {
+      <section class="ps-detail-hero ps-card">
+        <div class="ps-detail-hero__top">
+          <div>
+            <h1 class="ps-detail-title">{{ p.primaryLabel }}</h1>
+            @if (p.secondaryLabel) {
+              <p class="ps-detail-subtitle">{{ p.secondaryLabel }}</p>
+            }
+          </div>
+
+          <div class="ps-detail-hero__badges">
+            <span class="ps-badge ps-badge--unknown">
+              {{ formatMoisture(p.assessment.moistureStatus) }}
+            </span>
+            @if (p.isArchived) {
+              <span class="ps-badge ps-badge--archived">Archiviert</span>
+            } @else {
+              <span
+                class="ps-badge"
+                [class.ps-badge--check]="p.assessment.recommendedAction === 'CheckMoisture'"
+                [class.ps-badge--ok]="p.assessment.recommendedAction === 'None'">
+                {{ formatAction(p.assessment.recommendedAction) }}
+              </span>
+            }
+          </div>
+        </div>
+
+        <div class="ps-assessment-box">
+          <strong>Einschätzung ({{ p.assessment.dataBasisLabel }}):</strong>
+          <p>{{ p.assessment.recommendationReason }}</p>
+          <p class="ps-assessment-box__hint">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            {{ formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
+          </p>
+        </div>
+
+        <div class="ps-detail-actions">
+          @if (!p.isArchived) {
+            <button mat-flat-button color="primary" type="button" (click)="quickWater(p)">
+              <mat-icon>water_drop</mat-icon>
+              Jetzt gegossen
+            </button>
+            <button mat-stroked-button color="primary" type="button" (click)="openWateringDialog(p)">
+              <mat-icon>schedule</mat-icon>
+              Gießen mit Details / rückwirkend
+            </button>
+          }
+
+          <button mat-stroked-button type="button" (click)="openEditDialog(p)">
+            <mat-icon>edit</mat-icon>
+            Bearbeiten
+          </button>
+
+          @if (p.isArchived) {
+            <button mat-stroked-button type="button" (click)="restorePlant(p)">
+              <mat-icon>unarchive</mat-icon>
+              Wiederherstellen
+            </button>
+          } @else {
+            <button mat-button type="button" (click)="archivePlant(p)">
+              <mat-icon>archive</mat-icon>
+              Archivieren
+            </button>
+          }
+        </div>
+      </section>
+
+      <div class="ps-detail-columns">
+        <section class="ps-card ps-detail-section">
+          <h2>Stammdaten & Substrat</h2>
+          <dl class="ps-meta-list">
+            <div>
+              <dt>Standort</dt>
+              <dd>{{ p.locationName || 'Nicht zugeordnet' }}</dd>
+            </div>
+            <div>
+              <dt>Substrat</dt>
+              <dd>{{ formatSubstrate(p.substrateType) }}</dd>
+            </div>
+            @if (p.substrateNotes) {
+              <div>
+                <dt>Substratnotiz</dt>
+                <dd>{{ p.substrateNotes }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Zuletzt gegossen</dt>
+              <dd>
+                @if (p.assessment.lastWateredAtUtc) {
+                  {{ p.assessment.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                } @else {
+                  Noch nicht protokolliert
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Angelegt am</dt>
+              <dd>{{ p.createdAtUtc | date:'dd.MM.yyyy, HH:mm' }}</dd>
+            </div>
+            @if (p.notes) {
+              <div>
+                <dt>Notizen</dt>
+                <dd>{{ p.notes }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <section class="ps-card ps-detail-section">
+          <h2>Pflegehistorie ({{ p.careEvents.length }})</h2>
+
+          @if (p.careEvents.length === 0) {
+            <p class="ps-empty-history">Noch keine Pflegeereignisse dokumentiert.</p>
+          } @else {
+            <ul class="ps-history-list">
+              @for (event of p.careEvents; track event.id) {
+                <li class="ps-history-item">
+                  <div class="ps-history-item__head">
+                    <strong>Gießen</strong>
+                    <span>{{ event.occurredAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
+                  </div>
+                  @if (event.waterAmountMl) {
+                    <span class="ps-history-item__amount">{{ event.waterAmountMl }} ml</span>
+                  }
+                  @if (event.notes) {
+                    <p class="ps-history-item__notes">{{ event.notes }}</p>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      </div>
+    }
+  `,
+  styles: [`
+    .ps-back-row {
+      margin-bottom: 0.75rem;
+    }
+
+    .ps-detail-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3rem 1rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-detail-hero {
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .ps-detail-hero__top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .ps-detail-title {
+      margin: 0;
+      font-size: 1.7rem;
+      color: var(--ps-brand);
+    }
+
+    .ps-detail-subtitle {
+      margin: 0.2rem 0 0;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-detail-hero__badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .ps-assessment-box {
+      margin: 1rem 0;
+      padding: 0.9rem 1rem;
+      background: var(--ps-surface-subtle);
+      border-radius: var(--ps-radius-sm);
+
+      p {
+        margin: 0.25rem 0 0;
+      }
+    }
+
+    .ps-assessment-box__hint {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.85rem;
+      color: var(--ps-text-muted);
+
+      mat-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+      }
+    }
+
+    .ps-detail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .ps-detail-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-detail-section {
+      padding: 1.15rem;
+
+      h2 {
+        margin: 0 0 0.85rem;
+        font-size: 1.1rem;
+      }
+    }
+
+    .ps-meta-list {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+
+      dt {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--ps-text-muted);
+      }
+
+      dd {
+        margin: 0.1rem 0 0;
+      }
+    }
+
+    .ps-empty-history {
+      color: var(--ps-text-muted);
+      margin: 0;
+    }
+
+    .ps-history-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .ps-history-item {
+      padding: 0.7rem 0.85rem;
+      border: 1px solid var(--ps-border);
+      border-radius: var(--ps-radius-sm);
+    }
+
+    .ps-history-item__head {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .ps-history-item__amount {
+      display: inline-block;
+      margin-top: 0.25rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ps-brand);
+    }
+
+    .ps-history-item__notes {
+      margin: 0.3rem 0 0;
+      font-size: 0.85rem;
+      color: var(--ps-text-muted);
+    }
+  `]
+})
+export class PlantDetailComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(PlantApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly plant = signal<PlantDetail | null>(null);
+  readonly loading = signal<boolean>(true);
+  readonly errorMessage = signal<string | null>(null);
+
+  readonly formatSubstrate = formatSubstrateLabel;
+  readonly formatMoisture = formatMoistureStatusLabel;
+  readonly formatAction = formatActionLabel;
+  readonly formatSensorSuitability = formatSensorSuitabilityLabel;
+
+  private plantId = '';
+
+  ngOnInit(): void {
+    this.plantId = this.route.snapshot.paramMap.get('id') ?? '';
+    this.loadPlant();
+  }
+
+  loadPlant(): void {
+    if (!this.plantId) {
+      this.errorMessage.set('Ungültige Pflanzen-ID.');
+      this.loading.set(false);
+      return;
+    }
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    this.api.getPlant(this.plantId).subscribe({
+      next: (plant) => {
+        this.plant.set(plant);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.errorMessage.set('Pflanze konnte nicht geladen werden.');
+        this.loading.set(false);
+      }
+    });
+  }
+
+  quickWater(plant: PlantDetail): void {
+    this.api
+      .recordWatering(plant.id, { occurredAtUtc: null, waterAmountMl: null, notes: null })
+      .subscribe({
+        next: () => {
+          this.snackBar.open('Gießen protokolliert.', 'OK', { duration: 3000 });
+          this.loadPlant();
+        },
+        error: () => {
+          this.snackBar.open('Gießen konnte nicht gespeichert werden.', 'OK', { duration: 4000 });
+        }
+      });
+  }
+
+  openWateringDialog(plant: PlantDetail): void {
+    const ref = this.dialog.open(WateringDialogComponent, {
+      data: { plantLabel: plant.primaryLabel }
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.api.recordWatering(plant.id, payload).subscribe({
+        next: () => {
+          this.snackBar.open('Gießereignis gespeichert.', 'OK', { duration: 3000 });
+          this.loadPlant();
+        },
+        error: (err) => {
+          const detail = err?.error?.detail ?? 'Gießereignis konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
+  }
+
+  openEditDialog(plant: PlantDetail): void {
+    const ref = this.dialog.open(PlantFormDialogComponent, {
+      width: 'min(580px, 94vw)',
+      data: { plant }
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.api.updatePlant(plant.id, payload).subscribe({
+        next: (updated) => {
+          this.plant.set(updated);
+          this.snackBar.open('Pflanze aktualisiert.', 'OK', { duration: 3000 });
+        },
+        error: (err) => {
+          const detail = err?.error?.detail ?? 'Änderungen konnten nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
+  }
+
+  archivePlant(plant: PlantDetail): void {
+    this.api.archivePlant(plant.id).subscribe({
+      next: (archived) => {
+        this.plant.set(archived);
+        this.snackBar.open('Pflanze archiviert. Historie bleibt erhalten.', 'OK', { duration: 3500 });
+      },
+      error: () => {
+        this.snackBar.open('Archivierung fehlgeschlagen.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  restorePlant(plant: PlantDetail): void {
+    this.api.restorePlant(plant.id).subscribe({
+      next: (restored) => {
+        this.plant.set(restored);
+        this.snackBar.open('Pflanze wiederhergestellt.', 'OK', { duration: 3000 });
+      },
+      error: () => {
+        this.snackBar.open('Wiederherstellung fehlgeschlagen.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+}

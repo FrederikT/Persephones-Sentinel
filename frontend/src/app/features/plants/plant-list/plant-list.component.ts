@@ -1,0 +1,453 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import {
+  PlantSummary,
+  formatActionLabel,
+  formatMoistureStatusLabel,
+  formatSubstrateLabel
+} from '../../../core/models/plant.models';
+import { PlantApiService } from '../../../core/services/plant-api.service';
+import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
+
+@Component({
+  selector: 'ps-plant-list',
+  standalone: true,
+  imports: [
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1 class="ps-page-title">Meine Pflanzen</h1>
+        <p class="ps-page-subtitle">
+          Sensorlose Verwaltung und manuelles Gießprotokoll – Zustände ohne Messdaten bleiben bewusst als „unbekannt“ markiert.
+        </p>
+      </div>
+      <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
+        <mat-icon>add</mat-icon>
+        Pflanze anlegen
+      </button>
+    </section>
+
+    <section class="ps-filters ps-card" aria-label="Filter und Suche">
+      <mat-form-field appearance="outline" class="ps-filters__search">
+        <mat-label>Suchen (Spitzname, Art, Raum)</mat-label>
+        <input
+          matInput
+          [ngModel]="searchTerm()"
+          (ngModelChange)="onSearchChange($event)"
+          placeholder="z. B. Alfons, Monstera, Wohnzimmer" />
+        <mat-icon matSuffix aria-hidden="true">search</mat-icon>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" class="ps-filters__location">
+        <mat-label>Raum / Standort</mat-label>
+        <mat-select [ngModel]="selectedLocation()" (ngModelChange)="onLocationChange($event)">
+          <mat-option value="">Alle Standorte</mat-option>
+          @for (loc of locations(); track loc) {
+            <mat-option [value]="loc">{{ loc }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-slide-toggle
+        [checked]="includeArchived()"
+        (change)="onIncludeArchivedChange($event.checked)">
+        Archivierte anzeigen
+      </mat-slide-toggle>
+    </section>
+
+    @if (errorMessage()) {
+      <div class="ps-error-banner" role="alert">
+        <span>{{ errorMessage() }}</span>
+        <button mat-stroked-button type="button" (click)="loadPlants()">Erneut versuchen</button>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="ps-state-box">
+        <mat-spinner diameter="36" />
+        <p>Pflanzen werden geladen…</p>
+      </div>
+    } @else if (plants().length === 0) {
+      <div class="ps-state-box ps-card">
+        <mat-icon class="ps-state-box__icon" aria-hidden="true">yard</mat-icon>
+        <h2>Noch keine Pflanzen gefunden</h2>
+        <p>Lege deine erste Zimmerpflanze an – auch ohne Sensor oder vollständiges Artprofil.</p>
+        <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
+          Erste Pflanze anlegen
+        </button>
+      </div>
+    } @else {
+      <div class="ps-plant-grid">
+        @for (plant of plants(); track plant.id) {
+          <article class="ps-plant-card ps-card" [class.ps-plant-card--archived]="plant.isArchived">
+            <div class="ps-plant-card__head">
+              <div>
+                <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__title">
+                  {{ plant.primaryLabel }}
+                </a>
+                @if (plant.secondaryLabel) {
+                  <p class="ps-plant-card__secondary">{{ plant.secondaryLabel }}</p>
+                }
+              </div>
+
+              @if (plant.isArchived) {
+                <span class="ps-badge ps-badge--archived">Archiviert</span>
+              }
+            </div>
+
+            <div class="ps-plant-card__meta">
+              @if (plant.locationName) {
+                <span><mat-icon aria-hidden="true">room</mat-icon> {{ plant.locationName }}</span>
+              }
+              <span><mat-icon aria-hidden="true">layers</mat-icon> {{ formatSubstrate(plant.substrateType) }}</span>
+            </div>
+
+            <div class="ps-plant-card__badges">
+              <span class="ps-badge ps-badge--unknown">
+                {{ formatMoisture(plant.assessment.moistureStatus) }}
+              </span>
+
+              @if (!plant.isArchived) {
+                <span
+                  class="ps-badge"
+                  [class.ps-badge--check]="plant.assessment.recommendedAction === 'CheckMoisture'"
+                  [class.ps-badge--ok]="plant.assessment.recommendedAction === 'None'">
+                  {{ formatAction(plant.assessment.recommendedAction) }}
+                </span>
+              }
+            </div>
+
+            <p class="ps-plant-card__reason">
+              <strong>{{ plant.assessment.dataBasisLabel }}:</strong> {{ plant.assessment.recommendationReason }}
+            </p>
+
+            <div class="ps-plant-card__footer">
+              <span class="ps-plant-card__watered">
+                @if (plant.assessment.lastWateredAtUtc) {
+                  Zuletzt gegossen: {{ plant.assessment.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                } @else {
+                  Noch kein Gießereignis
+                }
+              </span>
+
+              <div class="ps-plant-card__actions">
+                @if (!plant.isArchived) {
+                  <button
+                    mat-stroked-button
+                    color="primary"
+                    type="button"
+                    [disabled]="wateringPlantId() === plant.id"
+                    (click)="quickWater(plant)">
+                    <mat-icon>water_drop</mat-icon>
+                    Jetzt gegossen
+                  </button>
+                }
+                <a mat-button [routerLink]="['/plants', plant.id]">Details</a>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  `,
+  styles: [`
+    .ps-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .ps-page-title {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .ps-page-subtitle {
+      margin: 0.25rem 0 0;
+      color: var(--ps-text-muted);
+      max-width: 64ch;
+    }
+
+    .ps-filters {
+      padding: 1rem 1rem 0.25rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem 1rem;
+    }
+
+    .ps-filters__search {
+      flex: 1 1 240px;
+    }
+
+    .ps-filters__location {
+      flex: 0 1 220px;
+    }
+
+    .ps-state-box {
+      padding: 2.5rem 1.25rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.6rem;
+      color: var(--ps-text-muted);
+
+      h2 {
+        margin: 0;
+        color: var(--ps-text);
+      }
+
+      p {
+        margin: 0 0 0.5rem;
+      }
+    }
+
+    .ps-state-box__icon {
+      font-size: 40px;
+      width: 40px;
+      height: 40px;
+      color: var(--ps-brand);
+    }
+
+    .ps-plant-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-plant-card {
+      padding: 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+
+      &--archived {
+        opacity: 0.78;
+      }
+    }
+
+    .ps-plant-card__head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .ps-plant-card__title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--ps-brand);
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    .ps-plant-card__secondary {
+      margin: 0.1rem 0 0;
+      font-size: 0.875rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-plant-card__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      color: var(--ps-text-muted);
+
+      span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+
+      mat-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+      }
+    }
+
+    .ps-plant-card__badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .ps-plant-card__reason {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-plant-card__footer {
+      margin-top: auto;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--ps-border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .ps-plant-card__watered {
+      font-size: 0.8rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-plant-card__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+  `]
+})
+export class PlantListComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly plants = signal<PlantSummary[]>([]);
+  readonly locations = signal<string[]>([]);
+  readonly loading = signal<boolean>(true);
+  readonly errorMessage = signal<string | null>(null);
+  readonly wateringPlantId = signal<string | null>(null);
+
+  readonly searchTerm = signal<string>('');
+  readonly selectedLocation = signal<string>('');
+  readonly includeArchived = signal<boolean>(false);
+
+  readonly formatSubstrate = formatSubstrateLabel;
+  readonly formatMoisture = formatMoistureStatusLabel;
+  readonly formatAction = formatActionLabel;
+
+  ngOnInit(): void {
+    this.loadLocations();
+    this.loadPlants();
+  }
+
+  loadPlants(): void {
+    this.loading.set(true);
+    this.errorMessage.set(null);
+
+    this.api
+      .listPlants({
+        search: this.searchTerm(),
+        location: this.selectedLocation(),
+        includeArchived: this.includeArchived()
+      })
+      .subscribe({
+        next: (plants) => {
+          this.plants.set(plants);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.errorMessage.set('Pflanzen konnten nicht geladen werden. Läuft das Backend?');
+          this.loading.set(false);
+        }
+      });
+  }
+
+  loadLocations(): void {
+    this.api.listLocations().subscribe({
+      next: (locs) => this.locations.set(locs),
+      error: () => {
+        // Non-blocking: main list handles connection error
+      }
+    });
+  }
+
+  onSearchChange(value: string): void {
+    this.searchTerm.set(value);
+    this.loadPlants();
+  }
+
+  onLocationChange(value: string): void {
+    this.selectedLocation.set(value);
+    this.loadPlants();
+  }
+
+  onIncludeArchivedChange(value: boolean): void {
+    this.includeArchived.set(value);
+    this.loadPlants();
+  }
+
+  openCreateDialog(): void {
+    const ref = this.dialog.open(PlantFormDialogComponent, {
+      width: 'min(580px, 94vw)'
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.api.createPlant(payload).subscribe({
+        next: (created) => {
+          this.snackBar.open(`„${created.primaryLabel}“ wurde angelegt.`, 'OK', { duration: 3000 });
+          this.loadLocations();
+          this.loadPlants();
+        },
+        error: (err) => {
+          const detail = err?.error?.detail ?? 'Pflanze konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
+  }
+
+  quickWater(plant: PlantSummary): void {
+    this.wateringPlantId.set(plant.id);
+    this.api
+      .recordWatering(plant.id, {
+        occurredAtUtc: null,
+        waterAmountMl: null,
+        notes: null
+      })
+      .subscribe({
+        next: () => {
+          this.wateringPlantId.set(null);
+          this.snackBar.open(`Gießen für „${plant.primaryLabel}“ protokolliert.`, 'OK', { duration: 3000 });
+          this.loadPlants();
+        },
+        error: () => {
+          this.wateringPlantId.set(null);
+          this.snackBar.open('Gießereignis konnte nicht gespeichert werden.', 'OK', { duration: 4000 });
+        }
+      });
+  }
+}

@@ -1,0 +1,164 @@
+@use '@angular/material' as mat;
+
+@include mat.core();
+
+$ps-light-theme: mat.define-theme((
+  color: (
+    theme-type: light,
+    primary: mat.$green-palette,
+    tertiary: mat.$orange-palette,
+  ),
+  density: (
+    scale: 0,
+  )
+));
+
+$ps-dark-theme: mat.define-theme((
+  color: (
+    theme-type: dark,
+    primary: mat.$green-palette,
+    tertiary: mat.$orange-palette,
+  ),
+  density: (
+    scale: 0,
+  )
+));
+
+:root {
+  @include mat.all-component-themes($ps-light-theme);
+
+  --ps-bg: #f5f3ee;
+  --ps-surface: #ffffff;
+  --ps-surface-subtle: #edeae2;
+  --ps-border: #d9d5cb;
+  --ps-text: #1c2420;
+  --ps-text-muted: #56635c;
+  --ps-brand: #264638;
+  --ps-brand-contrast: #ffffff;
+  --ps-accent: #b56545;
+
+  // Semantic badges (PS-UI-008: Unknown is neutral slate, never green)
+  --ps-badge-unknown-bg: #e7ebe9;
+  --ps-badge-unknown-fg: #3f4e47;
+  --ps-badge-check-bg: #fef3c7;
+  --ps-badge-check-fg: #8a5600;
+  --ps-badge-ok-bg: #dff0e6;
+  --ps-badge-ok-fg: #1d5138;
+  --ps-badge-archived-bg: #e5e5e5;
+  --ps-badge-archived-fg: #525252;
+  --ps-danger-bg: #fde8e8;
+  --ps-danger-fg: #9b1c1c;
+
+  --ps-radius-sm: 8px;
+  --ps-radius-md: 14px;
+  --ps-radius-lg: 20px;
+  --ps-shadow-sm: 0 2px 10px rgba(24, 38, 30, 0.06);
+}
+
+:root[data-theme='dark'] {
+  @include mat.all-component-colors($ps-dark-theme);
+
+  --ps-bg: #121715;
+  --ps-surface: #1b221f;
+  --ps-surface-subtle: #232c28;
+  --ps-border: #303d37;
+  --ps-text: #edf2ef;
+  --ps-text-muted: #9eb0a6;
+  --ps-brand: #8cc4a6;
+  --ps-brand-contrast: #102018;
+  --ps-accent: #e09575;
+
+  --ps-badge-unknown-bg: #2a3430;
+  --ps-badge-unknown-fg: #c2d1c9;
+  --ps-badge-check-bg: #3f3011;
+  --ps-badge-check-fg: #f8d481;
+  --ps-badge-ok-bg: #1c3a2b;
+  --ps-badge-ok-fg: #9be0b9;
+  --ps-badge-archived-bg: #2e2e2e;
+  --ps-badge-archived-fg: #b8b8b8;
+  --ps-danger-bg: #3b1d1d;
+  --ps-danger-fg: #f8b4b4;
+
+  --ps-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--ps-bg);
+  color: var(--ps-text);
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+a {
+  color: inherit;
+}
+
+.ps-container {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.ps-card {
+  background: var(--ps-surface);
+  border: 1px solid var(--ps-border);
+  border-radius: var(--ps-radius-md);
+  box-shadow: var(--ps-shadow-sm);
+}
+
+.ps-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--unknown {
+    background: var(--ps-badge-unknown-bg);
+    color: var(--ps-badge-unknown-fg);
+  }
+
+  &--check {
+    background: var(--ps-badge-check-bg);
+    color: var(--ps-badge-check-fg);
+  }
+
+  &--ok {
+    background: var(--ps-badge-ok-bg);
+    color: var(--ps-badge-ok-fg);
+  }
+
+  &--archived {
+    background: var(--ps-badge-archived-bg);
+    color: var(--ps-badge-archived-fg);
+  }
+}
+
+.ps-error-banner {
+  background: var(--ps-danger-bg);
+  color: var(--ps-danger-fg);
+  border-radius: var(--ps-radius-sm);
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .ps-container {
+    padding: 0.9rem 0.75rem 2.5rem;
+  }
+}
