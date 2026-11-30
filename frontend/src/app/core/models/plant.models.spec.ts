@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatActionLabel,
+  formatGrowthPhaseLabel,
+  formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
   formatSensorSuitabilityLabel,
   formatSubstrateLabel
@@ -19,5 +21,11 @@ describe('plant.models formatting helpers', () => {
   it('maps substrate and sensor suitability labels cleanly', () => {
     expect(formatSubstrateLabel('OrchidBark')).toContain('Orchideenrinde');
     expect(formatSensorSuitabilityLabel('NotRecommended')).toContain('manuelle Kontrolle');
+  });
+
+  it('maps moisture preference and growth phase labels cleanly', () => {
+    expect(formatMoisturePreferenceLabel('DryBetweenWaterings')).toContain('abtrocknen');
+    expect(formatMoisturePreferenceLabel('Unknown')).toBe('Unbekannt');
+    expect(formatGrowthPhaseLabel('ActiveGrowth')).toContain('Wachstumsphase');
   });
 });

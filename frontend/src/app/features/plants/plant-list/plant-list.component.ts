@@ -42,7 +42,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <div>
         <h1 class="ps-page-title">Meine Pflanzen</h1>
         <p class="ps-page-subtitle">
-          Sensorlose Verwaltung und manuelles Gießprotokoll – Zustände ohne Messdaten bleiben bewusst als „unbekannt“ markiert.
+          Sensorlose Verwaltung, lokale Artprofile, gemeinsame Gefäße und manuelles Gießprotokoll.
         </p>
       </div>
       <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
@@ -53,12 +53,12 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
 
     <section class="ps-filters ps-card" aria-label="Filter und Suche">
       <mat-form-field appearance="outline" class="ps-filters__search">
-        <mat-label>Suchen (Spitzname, Art, Raum)</mat-label>
+        <mat-label>Suchen (Spitzname, Art, Trivialname, Raum, Gefäß)</mat-label>
         <input
           matInput
           [ngModel]="searchTerm()"
           (ngModelChange)="onSearchChange($event)"
-          placeholder="z. B. Alfons, Monstera, Wohnzimmer" />
+          placeholder="z. B. Alfons, Monstera, Fensterblatt, Wohnzimmer" />
         <mat-icon matSuffix aria-hidden="true">search</mat-icon>
       </mat-form-field>
 
@@ -95,7 +95,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <div class="ps-state-box ps-card">
         <mat-icon class="ps-state-box__icon" aria-hidden="true">yard</mat-icon>
         <h2>Noch keine Pflanzen gefunden</h2>
-        <p>Lege deine erste Zimmerpflanze an – auch ohne Sensor oder vollständiges Artprofil.</p>
+        <p>Lege deine erste Zimmerpflanze an – mit lokalem Artprofil oder ganz ohne vollständige Artbestimmung.</p>
         <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
           Erste Pflanze anlegen
         </button>
@@ -123,7 +123,10 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
               @if (plant.locationName) {
                 <span><mat-icon aria-hidden="true">room</mat-icon> {{ plant.locationName }}</span>
               }
-              <span><mat-icon aria-hidden="true">layers</mat-icon> {{ formatSubstrate(plant.substrateType) }}</span>
+              @if (plant.containerName) {
+                <span><mat-icon aria-hidden="true">inventory_2</mat-icon> {{ plant.containerName }}</span>
+              }
+              <span><mat-icon aria-hidden="true">layers</mat-icon> {{ formatSubstrate(plant.effectiveSubstrateType) }}</span>
             </div>
 
             <div class="ps-plant-card__badges">
@@ -131,7 +134,9 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                 {{ formatMoisture(plant.assessment.moistureStatus) }}
               </span>
 
-              @if (!plant.isArchived) {
+              @if (plant.assessment.containerConflict?.hasConflict) {
+                <span class="ps-badge ps-badge--conflict">Gefäßkonflikt</span>
+              } @else if (!plant.isArchived) {
                 <span
                   class="ps-badge"
                   [class.ps-badge--check]="plant.assessment.recommendedAction === 'CheckMoisture'"
@@ -307,6 +312,11 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       gap: 0.45rem;
     }
 
+    .ps-badge--conflict {
+      background: var(--ps-danger-bg);
+      color: var(--ps-danger-fg);
+    }
+
     .ps-plant-card__reason {
       margin: 0;
       font-size: 0.85rem;
@@ -386,7 +396,7 @@ export class PlantListComponent implements OnInit {
     this.api.listLocations().subscribe({
       next: (locs) => this.locations.set(locs),
       error: () => {
-        // Non-blocking: main list handles connection error
+        // Non-blocking
       }
     });
   }
@@ -408,7 +418,7 @@ export class PlantListComponent implements OnInit {
 
   openCreateDialog(): void {
     const ref = this.dialog.open(PlantFormDialogComponent, {
-      width: 'min(580px, 94vw)'
+      width: 'min(620px, 94vw)'
     });
 
     ref.afterClosed().subscribe((payload) => {

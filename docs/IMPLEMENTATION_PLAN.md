@@ -68,7 +68,7 @@ PersephonesSentinel/
   - `PS-PF-001` bis `PS-PF-009`
   - Geschäftsregeln: `PS-RU-006`
 - **Verknüpfte Qualitätsszenarien:** `QS-01` (Profilteil), `QS-02`, `QS-07`
-- **Status:** Offen
+- **Status:** Umgesetzt (lokaler Beispielkatalog + JSON-Import, `PlantProfileOverride`, `LocationHistory`, gemeinsame `PlantContainer` inkl. Konflikterkennung, Migration `AddMilestone2ProfilesContainersHistory`, 20 Backend-Tests & 5 Frontend-Tests bestanden)
 
 ---
 

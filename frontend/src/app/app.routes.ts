@@ -14,6 +14,18 @@ export const routes: Routes = [
     title: "Pflanzendetails – Persephone's Sentinel"
   },
   {
+    path: 'species',
+    loadComponent: () =>
+      import('./features/species/species-catalog.component').then((m) => m.SpeciesCatalogComponent),
+    title: "Artprofile – Persephone's Sentinel"
+  },
+  {
+    path: 'containers',
+    loadComponent: () =>
+      import('./features/containers/container-list.component').then((m) => m.ContainerListComponent),
+    title: "Pflanzgefäße – Persephone's Sentinel"
+  },
+  {
     path: '**',
     redirectTo: ''
   }

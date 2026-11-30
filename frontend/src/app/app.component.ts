@@ -2,13 +2,13 @@ import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ThemeService } from './core/services/theme.service';
 
 @Component({
   selector: 'ps-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, MatButtonModule, MatIconModule, MatTooltipModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatButtonModule, MatIconModule, MatTooltipModule],
   template: `
     <header class="ps-header">
       <div class="ps-header__inner">
@@ -16,9 +16,25 @@ import { ThemeService } from './core/services/theme.service';
           <img src="favicon.svg" alt="" class="ps-brand__logo" width="32" height="32" />
           <div>
             <span class="ps-brand__title">Persephone's Sentinel</span>
-            <span class="ps-brand__sub">Pflanzenpflege · V1.0 (Slice 1)</span>
+            <span class="ps-brand__sub">Pflanzenpflege · V1.0</span>
           </div>
         </a>
+
+        <nav class="ps-nav" aria-label="Hauptnavigation">
+          <a
+            mat-button
+            routerLink="/"
+            routerLinkActive="ps-nav__link--active"
+            [routerLinkActiveOptions]="{ exact: true }">
+            Pflanzen
+          </a>
+          <a mat-button routerLink="/species" routerLinkActive="ps-nav__link--active">
+            Artprofile
+          </a>
+          <a mat-button routerLink="/containers" routerLinkActive="ps-nav__link--active">
+            Gefäße
+          </a>
+        </nav>
 
         <div class="ps-header__actions">
           @if (!isOnline()) {
@@ -56,11 +72,12 @@ import { ThemeService } from './core/services/theme.service';
     .ps-header__inner {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 0.7rem 1rem;
+      padding: 0.65rem 1rem;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: 0.75rem 1rem;
     }
 
     .ps-brand {
@@ -87,6 +104,18 @@ import { ThemeService } from './core/services/theme.service';
       display: block;
       font-size: 0.75rem;
       color: var(--ps-text-muted);
+    }
+
+    .ps-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .ps-nav__link--active {
+      background: var(--ps-surface-subtle);
+      color: var(--ps-brand);
+      font-weight: 600;
     }
 
     .ps-header__actions {

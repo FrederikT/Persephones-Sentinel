@@ -1,0 +1,312 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import {
+  ImportSpeciesProfileItem,
+  SpeciesProfile,
+  formatMoisturePreferenceLabel,
+  formatSubstrateLabel
+} from '../../core/models/plant.models';
+import { PlantApiService } from '../../core/services/plant-api.service';
+
+@Component({
+  selector: 'ps-species-catalog',
+  standalone: true,
+  imports: [
+    DatePipe,
+    FormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1 class="ps-page-title">Lokale Artprofile</h1>
+        <p class="ps-page-subtitle">
+          Suche nach deutschen Trivialnamen oder botanischen Namen ohne externe Internetabhängigkeit. Individuelle Pflanzenanpassungen bleiben bei Profilupdates geschützt.
+        </p>
+      </div>
+      <button mat-stroked-button type="button" (click)="showImport.set(!showImport())">
+        <mat-icon>upload</mat-icon>
+        {{ showImport() ? 'Import schließen' : 'JSON importieren' }}
+      </button>
+    </section>
+
+    @if (showImport()) {
+      <section class="ps-card ps-import-box">
+        <h2>Artprofile per JSON importieren</h2>
+        <p class="ps-import-box__hint">
+          Gib ein JSON-Array mit Artprofilen ein (Mindestfeld: <code>botanicalName</code>). Bestehende Profile mit gleichem botanischem Namen werden aktualisiert, pflanzenspezifische Überschreibungen bleiben unberührt.
+        </p>
+        <mat-form-field appearance="outline" class="ps-full-width">
+          <mat-label>JSON-Array</mat-label>
+          <textarea matInput rows="6" [ngModel]="importJson()" (ngModelChange)="importJson.set($event)"></textarea>
+        </mat-form-field>
+        <div class="ps-import-box__actions">
+          <button mat-flat-button color="primary" type="button" (click)="runImport()">
+            Import ausführen
+          </button>
+        </div>
+      </section>
+    }
+
+    <section class="ps-card ps-search-box">
+      <mat-form-field appearance="outline" class="ps-full-width">
+        <mat-label>Art suchen (deutsch oder botanisch)</mat-label>
+        <input
+          matInput
+          [ngModel]="query()"
+          (ngModelChange)="onQueryChange($event)"
+          placeholder="z. B. Fensterblatt, Orchidee, Monstera, Phalaenopsis" />
+        <mat-icon matSuffix aria-hidden="true">search</mat-icon>
+      </mat-form-field>
+    </section>
+
+    <div class="ps-species-grid">
+      @for (profile of profiles(); track profile.id) {
+        <article class="ps-card ps-species-card">
+          <div class="ps-species-card__head">
+            <div>
+              <h2>{{ profile.commonNameDe || profile.botanicalName }}</h2>
+              @if (profile.commonNameDe) {
+                <p class="ps-species-card__botanical">{{ profile.botanicalName }}</p>
+              }
+            </div>
+            <span class="ps-badge ps-badge--unknown">{{ profile.dataSource }}</span>
+          </div>
+
+          <dl class="ps-species-meta">
+            <div>
+              <dt>Feuchtigkeitspräferenz</dt>
+              <dd>{{ formatMoisturePreference(profile.moisturePreference) }}</dd>
+            </div>
+            <div>
+              <dt>Prüfintervall / Substrat</dt>
+              <dd>
+                {{ profile.recommendedCheckIntervalDays ? 'ca. alle ' + profile.recommendedCheckIntervalDays + ' Tage' : 'Unbekannt' }}
+                · {{ formatSubstrate(profile.preferredSubstrateType) }}
+              </dd>
+            </div>
+            @if (profile.recommendedCheckMethod) {
+              <div>
+                <dt>Kontrollmethode</dt>
+                <dd>{{ profile.recommendedCheckMethod }}</dd>
+              </div>
+            }
+            @if (profile.fertilizingGuidance) {
+              <div>
+                <dt>Düngehinweis</dt>
+                <dd>{{ profile.fertilizingGuidance }}</dd>
+              </div>
+            }
+            @if (profile.uncertaintyNotes) {
+              <div>
+                <dt>Unsicherheit / Grenzen</dt>
+                <dd>{{ profile.uncertaintyNotes }}</dd>
+              </div>
+            }
+          </dl>
+
+          @if (profile.sourceUpdatedAtUtc) {
+            <p class="ps-species-card__date">
+              Stand der Quelle: {{ profile.sourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
+            </p>
+          }
+        </article>
+      }
+    </div>
+  `,
+  styles: [`
+    .ps-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .ps-page-title {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 700;
+    }
+
+    .ps-page-subtitle {
+      margin: 0.25rem 0 0;
+      color: var(--ps-text-muted);
+      max-width: 68ch;
+    }
+
+    .ps-import-box,
+    .ps-search-box {
+      padding: 1rem 1rem 0.4rem;
+      margin-bottom: 1rem;
+
+      h2 {
+        margin: 0 0 0.35rem;
+        font-size: 1.1rem;
+      }
+    }
+
+    .ps-import-box__hint {
+      margin: 0 0 0.75rem;
+      font-size: 0.875rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-import-box__actions {
+      padding-bottom: 0.65rem;
+    }
+
+    .ps-full-width {
+      width: 100%;
+    }
+
+    .ps-species-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-species-card {
+      padding: 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .ps-species-card__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+
+      h2 {
+        margin: 0;
+        font-size: 1.1rem;
+        color: var(--ps-brand);
+      }
+    }
+
+    .ps-species-card__botanical {
+      margin: 0.1rem 0 0;
+      font-style: italic;
+      font-size: 0.875rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-species-meta {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+
+      dt {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--ps-text-muted);
+      }
+
+      dd {
+        margin: 0.1rem 0 0;
+      }
+    }
+
+    .ps-species-card__date {
+      margin: auto 0 0;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--ps-border);
+      font-size: 0.78rem;
+      color: var(--ps-text-muted);
+    }
+  `]
+})
+export class SpeciesCatalogComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly profiles = signal<SpeciesProfile[]>([]);
+  readonly query = signal<string>('');
+  readonly showImport = signal<boolean>(false);
+  readonly importJson = signal<string>(
+    JSON.stringify(
+      [
+        {
+          botanicalName: 'Calathea orbifolia',
+          commonNameDe: 'Korbmarante',
+          moisturePreference: 'ConsistentlyMoist',
+          recommendedCheckIntervalDays: 4,
+          recommendedCheckMethod: 'Substratoberfläche regelmäßig auf leichte Restfeuchte prüfen.',
+          preferredSubstrateType: 'AroidMix',
+          fertilizingGuidance: 'In der Wachstumsphase schwach dosiert düngen.',
+          dataSource: 'external-import',
+          uncertaintyNotes: 'Empfindlich gegenüber kalkhaltigem Wasser.'
+        }
+      ],
+      null,
+      2
+    )
+  );
+
+  readonly formatMoisturePreference = formatMoisturePreferenceLabel;
+  readonly formatSubstrate = formatSubstrateLabel;
+
+  ngOnInit(): void {
+    this.loadProfiles();
+  }
+
+  onQueryChange(value: string): void {
+    this.query.set(value);
+    this.loadProfiles();
+  }
+
+  loadProfiles(): void {
+    this.api.searchSpeciesProfiles(this.query()).subscribe({
+      next: (profiles) => this.profiles.set(profiles),
+      error: () => {
+        this.snackBar.open('Artprofile konnten nicht geladen werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  runImport(): void {
+    let parsed: ImportSpeciesProfileItem[];
+    try {
+      const raw = JSON.parse(this.importJson());
+      if (!Array.isArray(raw) || raw.length === 0) {
+        throw new Error('Erwartet wird ein nicht-leeres JSON-Array.');
+      }
+      parsed = raw;
+    } catch {
+      this.snackBar.open('Ungültiges JSON-Format. Bitte ein JSON-Array angeben.', 'OK', { duration: 4500 });
+      return;
+    }
+
+    this.api.importSpeciesProfiles(parsed).subscribe({
+      next: (res) => {
+        this.snackBar.open(
+          `Import abgeschlossen: ${res.createdCount} neu, ${res.updatedCount} aktualisiert.`,
+          'OK',
+          { duration: 4000 }
+        );
+        this.showImport.set(false);
+        this.loadProfiles();
+      },
+      error: (err) => {
+        const detail = err?.error?.detail ?? 'Import fehlgeschlagen.';
+        this.snackBar.open(detail, 'OK', { duration: 4500 });
+      }
+    });
+  }
+}

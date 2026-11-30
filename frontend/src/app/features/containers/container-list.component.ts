@@ -1,0 +1,308 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import {
+  PlantContainer,
+  SUBSTRATE_OPTIONS,
+  SubstrateType,
+  formatMoisturePreferenceLabel,
+  formatSubstrateLabel
+} from '../../core/models/plant.models';
+import { PlantApiService } from '../../core/services/plant-api.service';
+
+@Component({
+  selector: 'ps-container-list',
+  standalone: true,
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSelectModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1 class="ps-page-title">Gemeinsame Pflanzgefäße</h1>
+        <p class="ps-page-subtitle">
+          Trenne Gefäß- und Substratdaten sauber von einzelnen Pflanzen. Widersprüchliche Feuchtigkeitsansprüche innerhalb eines Gefäßes werden automatisch als Konflikt ausgewiesen.
+        </p>
+      </div>
+      <button mat-flat-button color="primary" type="button" (click)="showForm.set(!showForm())">
+        <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
+        {{ showForm() ? 'Formular schließen' : 'Gefäß anlegen' }}
+      </button>
+    </section>
+
+    @if (showForm()) {
+      <section class="ps-card ps-container-form-card">
+        <h2>Neues Pflanzgefäß</h2>
+        <form [formGroup]="form" (ngSubmit)="createContainer()" class="ps-container-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Gefäßname</mat-label>
+            <input matInput formControlName="name" placeholder="z. B. Fensterbank-Schale Süd" maxlength="120" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Standort (optional)</mat-label>
+            <input matInput formControlName="locationName" placeholder="z. B. Wohnzimmer" maxlength="100" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Gemeinsames Substrat</mat-label>
+            <mat-select formControlName="substrateType">
+              @for (opt of substrateOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Substratnotiz (optional)</mat-label>
+            <input matInput formControlName="substrateNotes" maxlength="2000" />
+          </mat-form-field>
+
+          <div class="ps-container-form__actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
+              Gefäß speichern
+            </button>
+          </div>
+        </form>
+      </section>
+    }
+
+    @if (containers().length === 0) {
+      <div class="ps-card ps-empty-box">
+        <p>Noch keine gemeinsamen Pflanzgefäße angelegt. Einzelne Pflanzen funktionieren auch ohne gemeinsames Gefäß.</p>
+      </div>
+    } @else {
+      <div class="ps-container-grid">
+        @for (c of containers(); track c.id) {
+          <article class="ps-card ps-container-card">
+            <div class="ps-container-card__head">
+              <div>
+                <h2>{{ c.name }}</h2>
+                <p class="ps-container-card__meta">
+                  {{ c.locationName || 'Kein Standort' }} · {{ formatSubstrate(c.substrateType) }}
+                </p>
+              </div>
+              @if (c.conflict.hasConflict) {
+                <span class="ps-badge ps-badge--conflict">Pflegekonflikt</span>
+              }
+            </div>
+
+            @if (c.conflict.hasConflict) {
+              <div class="ps-error-banner" role="alert">
+                <span>{{ c.conflict.conflictSummary }}</span>
+              </div>
+            }
+
+            <h3>Zugeordnete Pflanzen ({{ c.plants.length }})</h3>
+            @if (c.plants.length === 0) {
+              <p class="ps-container-card__empty">Noch keine Pflanzen zugeordnet.</p>
+            } @else {
+              <ul class="ps-member-list">
+                @for (m of c.plants; track m.plantId) {
+                  <li>
+                    <a [routerLink]="['/plants', m.plantId]">{{ m.primaryLabel }}</a>
+                    <span>{{ formatMoisturePreference(m.effectiveMoisturePreference) }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </article>
+        }
+      </div>
+    }
+  `,
+  styles: [`
+    .ps-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .ps-page-title {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 700;
+    }
+
+    .ps-page-subtitle {
+      margin: 0.25rem 0 0;
+      color: var(--ps-text-muted);
+      max-width: 68ch;
+    }
+
+    .ps-container-form-card {
+      padding: 1.1rem;
+      margin-bottom: 1rem;
+
+      h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.1rem;
+      }
+    }
+
+    .ps-container-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.5rem 0.9rem;
+    }
+
+    .ps-container-form__actions {
+      grid-column: 1 / -1;
+    }
+
+    .ps-empty-box {
+      padding: 1.5rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-container-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-container-card {
+      padding: 1.1rem;
+
+      h2 {
+        margin: 0;
+        font-size: 1.15rem;
+        color: var(--ps-brand);
+      }
+
+      h3 {
+        margin: 0.75rem 0 0.45rem;
+        font-size: 0.92rem;
+      }
+    }
+
+    .ps-container-card__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .ps-container-card__meta,
+    .ps-container-card__empty {
+      margin: 0.15rem 0 0;
+      font-size: 0.85rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-badge--conflict {
+      background: var(--ps-danger-bg);
+      color: var(--ps-danger-fg);
+    }
+
+    .ps-member-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+
+      li {
+        padding: 0.5rem 0.65rem;
+        border: 1px solid var(--ps-border);
+        border-radius: var(--ps-radius-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+      }
+
+      a {
+        font-weight: 600;
+        color: var(--ps-brand);
+        text-decoration: none;
+
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+
+      span {
+        font-size: 0.8rem;
+        color: var(--ps-text-muted);
+      }
+    }
+  `]
+})
+export class ContainerListComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly fb = inject(FormBuilder);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly containers = signal<PlantContainer[]>([]);
+  readonly showForm = signal<boolean>(false);
+  readonly substrateOptions = SUBSTRATE_OPTIONS;
+
+  readonly formatSubstrate = formatSubstrateLabel;
+  readonly formatMoisturePreference = formatMoisturePreferenceLabel;
+
+  readonly form = this.fb.group({
+    name: ['', [Validators.required, Validators.maxLength(120)]],
+    locationName: [''],
+    substrateType: ['Unknown' as SubstrateType],
+    substrateNotes: ['']
+  });
+
+  ngOnInit(): void {
+    this.loadContainers();
+  }
+
+  loadContainers(): void {
+    this.api.listContainers().subscribe({
+      next: (list) => this.containers.set(list),
+      error: () => {
+        this.snackBar.open('Pflanzgefäße konnten nicht geladen werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  createContainer(): void {
+    if (this.form.invalid) {
+      return;
+    }
+
+    const raw = this.form.getRawValue();
+    this.api
+      .createContainer({
+        name: raw.name!.trim(),
+        locationName: raw.locationName?.trim() || null,
+        substrateType: raw.substrateType ?? 'Unknown',
+        substrateNotes: raw.substrateNotes?.trim() || null,
+        notes: null
+      })
+      .subscribe({
+        next: (created) => {
+          this.snackBar.open(`Gefäß „${created.name}“ wurde angelegt.`, 'OK', { duration: 3000 });
+          this.form.reset({ name: '', locationName: '', substrateType: 'Unknown', substrateNotes: '' });
+          this.showForm.set(false);
+          this.loadContainers();
+        },
+        error: (err) => {
+          const detail = err?.error?.detail ?? 'Gefäß konnte nicht angelegt werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+}

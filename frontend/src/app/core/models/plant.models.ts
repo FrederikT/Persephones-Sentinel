@@ -31,6 +31,123 @@ export type CareEventType =
 
 export type SensorSuitability = 'Unknown' | 'Suitable' | 'Limited' | 'NotRecommended';
 
+export type MoisturePreference =
+  | 'Unknown'
+  | 'DryBetweenWaterings'
+  | 'LightlyMoist'
+  | 'ConsistentlyMoist';
+
+export type GrowthPhase = 'Unknown' | 'ActiveGrowth' | 'Dormant';
+
+export interface SpeciesProfile {
+  id: string;
+  botanicalName: string;
+  commonNameDe: string | null;
+  moisturePreference: MoisturePreference;
+  recommendedCheckIntervalDays: number | null;
+  recommendedCheckMethod: string | null;
+  preferredSubstrateType: SubstrateType | null;
+  fertilizingGuidance: string | null;
+  seasonalGrowthNotes: string | null;
+  dataSource: string;
+  sourceUpdatedAtUtc: string | null;
+  uncertaintyNotes: string | null;
+}
+
+export interface ImportSpeciesProfileItem {
+  botanicalName: string;
+  commonNameDe: string | null;
+  moisturePreference: MoisturePreference;
+  recommendedCheckIntervalDays: number | null;
+  recommendedCheckMethod: string | null;
+  preferredSubstrateType: SubstrateType | null;
+  fertilizingGuidance: string | null;
+  seasonalGrowthNotes: string | null;
+  dataSource: string | null;
+  sourceUpdatedAtUtc: string | null;
+  uncertaintyNotes: string | null;
+}
+
+export interface ImportSpeciesProfilesResult {
+  createdCount: number;
+  updatedCount: number;
+  profiles: SpeciesProfile[];
+}
+
+export interface ContainerConflict {
+  hasConflict: boolean;
+  conflictSummary: string | null;
+  conflictingPreferences: string[];
+}
+
+export interface ContainerPlantMember {
+  plantId: string;
+  primaryLabel: string;
+  secondaryLabel: string | null;
+  isArchived: boolean;
+  effectiveMoisturePreference: MoisturePreference;
+}
+
+export interface PlantContainer {
+  id: string;
+  name: string;
+  locationName: string | null;
+  substrateType: SubstrateType;
+  substrateNotes: string | null;
+  notes: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  conflict: ContainerConflict;
+  plants: ContainerPlantMember[];
+}
+
+export interface UpsertContainerRequest {
+  name: string;
+  locationName: string | null;
+  substrateType: SubstrateType;
+  substrateNotes: string | null;
+  notes: string | null;
+}
+
+export interface EffectiveProfileGuidance {
+  moisturePreference: MoisturePreference;
+  isMoisturePreferenceOverridden: boolean;
+  checkIntervalDays: number | null;
+  isCheckIntervalOverridden: boolean;
+  recommendedCheckMethod: string | null;
+  fertilizingGuidance: string | null;
+  growthPhase: GrowthPhase;
+  profileDataSource: string | null;
+  profileSourceUpdatedAtUtc: string | null;
+  profileUncertaintyNotes: string | null;
+}
+
+export interface PlantProfileOverride {
+  moisturePreferenceOverride: MoisturePreference | null;
+  checkIntervalDaysOverride: number | null;
+  checkMethodOverride: string | null;
+  fertilizingGuidanceOverride: string | null;
+  growthPhaseOverride: GrowthPhase;
+  customNotes: string | null;
+  updatedAtUtc: string;
+}
+
+export interface UpdatePlantProfileOverrideRequest {
+  moisturePreferenceOverride: MoisturePreference | null;
+  checkIntervalDaysOverride: number | null;
+  checkMethodOverride: string | null;
+  fertilizingGuidanceOverride: string | null;
+  growthPhaseOverride: GrowthPhase;
+  customNotes: string | null;
+}
+
+export interface LocationHistoryEntry {
+  id: string;
+  previousLocationName: string | null;
+  newLocationName: string | null;
+  changedAtUtc: string;
+}
+
 export interface PlantCareAssessment {
   moistureStatus: MoistureStatus;
   moistureDataSource: MoistureDataSource;
@@ -40,6 +157,8 @@ export interface PlantCareAssessment {
   lastWateredAtUtc: string | null;
   daysSinceLastWatering: number | null;
   substrateSensorSuitability: SensorSuitability;
+  effectiveProfile: EffectiveProfileGuidance;
+  containerConflict: ContainerConflict | null;
 }
 
 export interface CareEvent {
@@ -59,18 +178,26 @@ export interface PlantSummary {
   nickname: string | null;
   speciesName: string | null;
   commonName: string | null;
+  speciesProfileId: string | null;
+  containerId: string | null;
+  containerName: string | null;
   locationName: string | null;
   substrateType: SubstrateType;
+  effectiveSubstrateType: SubstrateType;
   isArchived: boolean;
   createdAtUtc: string;
   assessment: PlantCareAssessment;
 }
 
 export interface PlantDetail extends PlantSummary {
+  speciesProfile: SpeciesProfile | null;
   substrateNotes: string | null;
+  effectiveSubstrateNotes: string | null;
   notes: string | null;
   archivedAtUtc: string | null;
   updatedAtUtc: string;
+  profileOverride: PlantProfileOverride | null;
+  locationHistory: LocationHistoryEntry[];
   careEvents: CareEvent[];
 }
 
@@ -82,6 +209,8 @@ export interface UpsertPlantRequest {
   substrateType: SubstrateType;
   substrateNotes: string | null;
   notes: string | null;
+  speciesProfileId: string | null;
+  containerId: string | null;
 }
 
 export interface RecordWateringRequest {
@@ -102,8 +231,35 @@ export const SUBSTRATE_OPTIONS: ReadonlyArray<{ value: SubstrateType; label: str
   { value: 'Other', label: 'Sonstiges Substrat' }
 ];
 
-export function formatSubstrateLabel(type: SubstrateType): string {
+export const MOISTURE_PREFERENCE_OPTIONS: ReadonlyArray<{ value: MoisturePreference; label: string }> = [
+  { value: 'Unknown', label: 'Unbekannt' },
+  { value: 'DryBetweenWaterings', label: 'Zwischen dem Gießen deutlich abtrocknen lassen' },
+  { value: 'LightlyMoist', label: 'Leicht feucht halten, obere Schicht antrocknen lassen' },
+  { value: 'ConsistentlyMoist', label: 'Gleichmäßig leicht feucht halten' }
+];
+
+export const GROWTH_PHASE_OPTIONS: ReadonlyArray<{ value: GrowthPhase; label: string }> = [
+  { value: 'Unknown', label: 'Unbekannt' },
+  { value: 'ActiveGrowth', label: 'Aktive Wachstumsphase' },
+  { value: 'Dormant', label: 'Ruhephase' }
+];
+
+export function formatSubstrateLabel(type: SubstrateType | null | undefined): string {
+  if (!type) {
+    return 'Unbekannt';
+  }
   return SUBSTRATE_OPTIONS.find((o) => o.value === type)?.label ?? 'Unbekannt';
+}
+
+export function formatMoisturePreferenceLabel(pref: MoisturePreference | null | undefined): string {
+  if (!pref) {
+    return 'Unbekannt';
+  }
+  return MOISTURE_PREFERENCE_OPTIONS.find((o) => o.value === pref)?.label ?? 'Unbekannt';
+}
+
+export function formatGrowthPhaseLabel(phase: GrowthPhase): string {
+  return GROWTH_PHASE_OPTIONS.find((o) => o.value === phase)?.label ?? 'Unbekannt';
 }
 
 export function formatMoistureStatusLabel(status: MoistureStatus): string {

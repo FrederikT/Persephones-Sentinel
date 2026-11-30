@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -6,11 +6,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import {
+  PlantContainer,
   PlantDetail,
   SUBSTRATE_OPTIONS,
+  SpeciesProfile,
   SubstrateType,
   UpsertPlantRequest
 } from '../../../core/models/plant.models';
+import { PlantApiService } from '../../../core/services/plant-api.service';
 
 export interface PlantFormDialogData {
   plant?: PlantDetail;
@@ -20,7 +23,8 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
   const nickname = (group.get('nickname')?.value as string | null)?.trim();
   const commonName = (group.get('commonName')?.value as string | null)?.trim();
   const speciesName = (group.get('speciesName')?.value as string | null)?.trim();
-  return nickname || commonName || speciesName ? null : { missingName: true };
+  const speciesProfileId = group.get('speciesProfileId')?.value as string | null;
+  return nickname || commonName || speciesName || speciesProfileId ? null : { missingName: true };
 }
 
 @Component({
@@ -40,8 +44,20 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="ps-form-grid">
         <p class="ps-form-hint">
-          Du kannst eine Pflanze auch ohne vollständige Artbestimmung anlegen – mindestens ein Name genügt.
+          Wähle optional ein lokales Artprofil oder lege die Pflanze auch ohne vollständige Artbestimmung an.
         </p>
+
+        <mat-form-field appearance="outline" class="ps-form-grid__full">
+          <mat-label>Artprofil aus lokaler Bibliothek (optional)</mat-label>
+          <mat-select formControlName="speciesProfileId" (selectionChange)="onSpeciesSelected($event.value)">
+            <mat-option [value]="null">Kein Artprofil / Unbekannt</mat-option>
+            @for (profile of speciesProfiles(); track profile.id) {
+              <mat-option [value]="profile.id">
+                {{ profile.commonNameDe ? profile.commonNameDe + ' – ' : '' }}{{ profile.botanicalName }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
 
         <mat-form-field appearance="outline">
           <mat-label>Spitzname (optional)</mat-label>
@@ -63,8 +79,20 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
           <input matInput formControlName="locationName" placeholder="z. B. Wohnzimmer" maxlength="100" />
         </mat-form-field>
 
+        <mat-form-field appearance="outline" class="ps-form-grid__full">
+          <mat-label>Gemeinsames Pflanzgefäß (optional)</mat-label>
+          <mat-select formControlName="containerId">
+            <mat-option [value]="null">Eigenes Gefäß (kein gemeinsamer Topf)</mat-option>
+            @for (c of containers(); track c.id) {
+              <mat-option [value]="c.id">
+                {{ c.name }}{{ c.locationName ? ' (' + c.locationName + ')' : '' }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
         <mat-form-field appearance="outline">
-          <mat-label>Substrat</mat-label>
+          <mat-label>Substrat (bei eigenem Gefäß)</mat-label>
           <mat-select formControlName="substrateType">
             @for (option of substrateOptions; track option.value) {
               <mat-option [value]="option.value">{{ option.label }}</mat-option>
@@ -84,7 +112,7 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
 
         @if (form.touched && form.hasError('missingName')) {
           <p class="ps-validation-error" role="alert">
-            Bitte gib mindestens einen Spitznamen, Trivialnamen oder botanischen Namen an.
+            Bitte gib mindestens einen Spitznamen, Trivialnamen, botanischen Namen oder ein Artprofil an.
           </p>
         }
       </mat-dialog-content>
@@ -124,16 +152,21 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
     }
   `]
 })
-export class PlantFormDialogComponent {
+export class PlantFormDialogComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly api = inject(PlantApiService);
   private readonly dialogRef = inject(MatDialogRef<PlantFormDialogComponent, UpsertPlantRequest>);
   private readonly data = inject<PlantFormDialogData | null>(MAT_DIALOG_DATA, { optional: true });
 
   readonly isEdit = Boolean(this.data?.plant);
   readonly substrateOptions = SUBSTRATE_OPTIONS;
+  readonly speciesProfiles = signal<SpeciesProfile[]>([]);
+  readonly containers = signal<PlantContainer[]>([]);
 
   readonly form = this.fb.group(
     {
+      speciesProfileId: [this.data?.plant?.speciesProfileId ?? (null as string | null)],
+      containerId: [this.data?.plant?.containerId ?? (null as string | null)],
       nickname: [this.data?.plant?.nickname ?? ''],
       commonName: [this.data?.plant?.commonName ?? ''],
       speciesName: [this.data?.plant?.speciesName ?? ''],
@@ -144,6 +177,43 @@ export class PlantFormDialogComponent {
     },
     { validators: [atLeastOneNameValidator] }
   );
+
+  ngOnInit(): void {
+    this.api.searchSpeciesProfiles().subscribe({
+      next: (profiles) => this.speciesProfiles.set(profiles),
+      error: () => {
+        // Non-blocking
+      }
+    });
+
+    this.api.listContainers().subscribe({
+      next: (containers) => this.containers.set(containers),
+      error: () => {
+        // Non-blocking
+      }
+    });
+  }
+
+  onSpeciesSelected(profileId: string | null): void {
+    if (!profileId) {
+      return;
+    }
+
+    const match = this.speciesProfiles().find((p) => p.id === profileId);
+    if (!match) {
+      return;
+    }
+
+    if (!this.form.controls.speciesName.value?.trim()) {
+      this.form.controls.speciesName.setValue(match.botanicalName);
+    }
+    if (!this.form.controls.commonName.value?.trim() && match.commonNameDe) {
+      this.form.controls.commonName.setValue(match.commonNameDe);
+    }
+    if (this.form.controls.substrateType.value === 'Unknown' && match.preferredSubstrateType) {
+      this.form.controls.substrateType.setValue(match.preferredSubstrateType);
+    }
+  }
 
   submit(): void {
     if (this.form.invalid) {
@@ -159,7 +229,9 @@ export class PlantFormDialogComponent {
       locationName: raw.locationName?.trim() || null,
       substrateType: raw.substrateType ?? 'Unknown',
       substrateNotes: raw.substrateNotes?.trim() || null,
-      notes: raw.notes?.trim() || null
+      notes: raw.notes?.trim() || null,
+      speciesProfileId: raw.speciesProfileId ?? null,
+      containerId: raw.containerId ?? null
     });
   }
 }

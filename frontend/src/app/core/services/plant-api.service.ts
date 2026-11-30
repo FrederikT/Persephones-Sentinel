@@ -3,9 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   CareEvent,
+  ImportSpeciesProfileItem,
+  ImportSpeciesProfilesResult,
+  PlantContainer,
   PlantDetail,
   PlantSummary,
   RecordWateringRequest,
+  SpeciesProfile,
+  UpdatePlantProfileOverrideRequest,
+  UpsertContainerRequest,
   UpsertPlantRequest
 } from '../models/plant.models';
 
@@ -49,6 +55,13 @@ export class PlantApiService {
     return this.http.put<PlantDetail>(`${this.baseUrl}/${id}`, request);
   }
 
+  updateProfileOverride(
+    id: string,
+    request: UpdatePlantProfileOverrideRequest
+  ): Observable<PlantDetail> {
+    return this.http.put<PlantDetail>(`${this.baseUrl}/${id}/profile-override`, request);
+  }
+
   archivePlant(id: string): Observable<PlantDetail> {
     return this.http.post<PlantDetail>(`${this.baseUrl}/${id}/archive`, {});
   }
@@ -59,5 +72,31 @@ export class PlantApiService {
 
   recordWatering(plantId: string, request: RecordWateringRequest): Observable<CareEvent> {
     return this.http.post<CareEvent>(`${this.baseUrl}/${plantId}/waterings`, request);
+  }
+
+  searchSpeciesProfiles(query?: string): Observable<SpeciesProfile[]> {
+    let params = new HttpParams();
+    if (query?.trim()) {
+      params = params.set('q', query.trim());
+    }
+    return this.http.get<SpeciesProfile[]>('/api/v1/species-profiles', { params });
+  }
+
+  importSpeciesProfiles(profiles: ImportSpeciesProfileItem[]): Observable<ImportSpeciesProfilesResult> {
+    return this.http.post<ImportSpeciesProfilesResult>('/api/v1/species-profiles/import', {
+      profiles
+    });
+  }
+
+  listContainers(): Observable<PlantContainer[]> {
+    return this.http.get<PlantContainer[]>('/api/v1/containers');
+  }
+
+  createContainer(request: UpsertContainerRequest): Observable<PlantContainer> {
+    return this.http.post<PlantContainer>('/api/v1/containers', request);
+  }
+
+  updateContainer(id: string, request: UpsertContainerRequest): Observable<PlantContainer> {
+    return this.http.put<PlantContainer>(`/api/v1/containers/${id}`, request);
   }
 }

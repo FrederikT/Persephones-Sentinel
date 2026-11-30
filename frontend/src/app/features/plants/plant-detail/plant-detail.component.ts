@@ -9,12 +9,15 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   PlantDetail,
   formatActionLabel,
+  formatGrowthPhaseLabel,
+  formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
   formatSensorSuitabilityLabel,
   formatSubstrateLabel
 } from '../../../core/models/plant.models';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
+import { ProfileOverrideDialogComponent } from '../profile-override-dialog/profile-override-dialog.component';
 import { WateringDialogComponent } from '../watering-dialog/watering-dialog.component';
 
 @Component({
@@ -50,6 +53,14 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         <p>Pflanze wird geladen…</p>
       </div>
     } @else if (plant(); as p) {
+      @if (p.assessment.containerConflict?.hasConflict) {
+        <div class="ps-error-banner" role="alert">
+          <span>
+            <strong>Gefäßkonflikt:</strong> {{ p.assessment.containerConflict?.conflictSummary }}
+          </span>
+        </div>
+      }
+
       <section class="ps-detail-hero ps-card">
         <div class="ps-detail-hero__top">
           <div>
@@ -93,9 +104,14 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             </button>
             <button mat-stroked-button color="primary" type="button" (click)="openWateringDialog(p)">
               <mat-icon>schedule</mat-icon>
-              Gießen mit Details / rückwirkend
+              Gießen mit Details
             </button>
           }
+
+          <button mat-stroked-button type="button" (click)="openOverrideDialog(p)">
+            <mat-icon>tune</mat-icon>
+            Profil individuell anpassen
+          </button>
 
           <button mat-stroked-button type="button" (click)="openEditDialog(p)">
             <mat-icon>edit</mat-icon>
@@ -118,20 +134,30 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
       <div class="ps-detail-columns">
         <section class="ps-card ps-detail-section">
-          <h2>Stammdaten & Substrat</h2>
+          <h2>Stammdaten, Gefäß & Substrat</h2>
           <dl class="ps-meta-list">
             <div>
               <dt>Standort</dt>
               <dd>{{ p.locationName || 'Nicht zugeordnet' }}</dd>
             </div>
             <div>
-              <dt>Substrat</dt>
-              <dd>{{ formatSubstrate(p.substrateType) }}</dd>
+              <dt>Pflanzgefäß</dt>
+              <dd>
+                @if (p.containerName) {
+                  {{ p.containerName }} (gemeinsames Gefäß – Substrat wird geteilt)
+                } @else {
+                  Eigenes Gefäß
+                }
+              </dd>
             </div>
-            @if (p.substrateNotes) {
+            <div>
+              <dt>Effektives Substrat</dt>
+              <dd>{{ formatSubstrate(p.effectiveSubstrateType) }}</dd>
+            </div>
+            @if (p.effectiveSubstrateNotes) {
               <div>
                 <dt>Substratnotiz</dt>
-                <dd>{{ p.substrateNotes }}</dd>
+                <dd>{{ p.effectiveSubstrateNotes }}</dd>
               </div>
             }
             <div>
@@ -144,14 +170,71 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                 }
               </dd>
             </div>
-            <div>
-              <dt>Angelegt am</dt>
-              <dd>{{ p.createdAtUtc | date:'dd.MM.yyyy, HH:mm' }}</dd>
-            </div>
             @if (p.notes) {
               <div>
                 <dt>Notizen</dt>
                 <dd>{{ p.notes }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <section class="ps-card ps-detail-section">
+          <h2>Effektives Pflegeprofil</h2>
+          <dl class="ps-meta-list">
+            <div>
+              <dt>Feuchtigkeitspräferenz</dt>
+              <dd>
+                {{ formatMoisturePreference(p.assessment.effectiveProfile.moisturePreference) }}
+                @if (p.assessment.effectiveProfile.isMoisturePreferenceOverridden) {
+                  <span class="ps-inline-tag">Individuell</span>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Kontrollintervall</dt>
+              <dd>
+                @if (p.assessment.effectiveProfile.checkIntervalDays) {
+                  Alle {{ p.assessment.effectiveProfile.checkIntervalDays }} Tage prüfen
+                } @else {
+                  Kein artspezifisches Intervall hinterlegt
+                }
+                @if (p.assessment.effectiveProfile.isCheckIntervalOverridden) {
+                  <span class="ps-inline-tag">Individuell</span>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Wachstumsphase</dt>
+              <dd>{{ formatGrowthPhase(p.assessment.effectiveProfile.growthPhase) }}</dd>
+            </div>
+            @if (p.assessment.effectiveProfile.recommendedCheckMethod) {
+              <div>
+                <dt>Empfohlene Kontrollmethode</dt>
+                <dd>{{ p.assessment.effectiveProfile.recommendedCheckMethod }}</dd>
+              </div>
+            }
+            @if (p.assessment.effectiveProfile.fertilizingGuidance) {
+              <div>
+                <dt>Düngehinweis</dt>
+                <dd>{{ p.assessment.effectiveProfile.fertilizingGuidance }}</dd>
+              </div>
+            }
+            @if (p.assessment.effectiveProfile.profileDataSource) {
+              <div>
+                <dt>Datenherkunft</dt>
+                <dd>
+                  {{ p.assessment.effectiveProfile.profileDataSource }}
+                  @if (p.assessment.effectiveProfile.profileSourceUpdatedAtUtc) {
+                    · Stand {{ p.assessment.effectiveProfile.profileSourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
+                  }
+                </dd>
+              </div>
+            }
+            @if (p.assessment.effectiveProfile.profileUncertaintyNotes) {
+              <div>
+                <dt>Unsicherheit / Hinweise</dt>
+                <dd>{{ p.assessment.effectiveProfile.profileUncertaintyNotes }}</dd>
               </div>
             }
           </dl>
@@ -176,6 +259,27 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                   @if (event.notes) {
                     <p class="ps-history-item__notes">{{ event.notes }}</p>
                   }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        <section class="ps-card ps-detail-section">
+          <h2>Standorthistorie ({{ p.locationHistory.length }})</h2>
+
+          @if (p.locationHistory.length === 0) {
+            <p class="ps-empty-history">Noch kein Standortwechsel dokumentiert.</p>
+          } @else {
+            <ul class="ps-history-list">
+              @for (entry of p.locationHistory; track entry.id) {
+                <li class="ps-history-item">
+                  <div class="ps-history-item__head">
+                    <strong>
+                      {{ entry.previousLocationName || 'Kein Standort' }} → {{ entry.newLocationName || 'Kein Standort' }}
+                    </strong>
+                    <span>{{ entry.changedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
+                  </div>
                 </li>
               }
             </ul>
@@ -273,6 +377,17 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
       }
     }
 
+    .ps-inline-tag {
+      display: inline-block;
+      margin-left: 0.4rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--ps-surface-subtle);
+      color: var(--ps-brand);
+    }
+
     .ps-meta-list {
       margin: 0;
       display: flex;
@@ -347,6 +462,8 @@ export class PlantDetailComponent implements OnInit {
   readonly formatMoisture = formatMoistureStatusLabel;
   readonly formatAction = formatActionLabel;
   readonly formatSensorSuitability = formatSensorSuitabilityLabel;
+  readonly formatMoisturePreference = formatMoisturePreferenceLabel;
+  readonly formatGrowthPhase = formatGrowthPhaseLabel;
 
   private plantId = '';
 
@@ -414,9 +531,32 @@ export class PlantDetailComponent implements OnInit {
     });
   }
 
+  openOverrideDialog(plant: PlantDetail): void {
+    const ref = this.dialog.open(ProfileOverrideDialogComponent, {
+      data: { plant }
+    });
+
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+
+      this.api.updateProfileOverride(plant.id, payload).subscribe({
+        next: (updated) => {
+          this.plant.set(updated);
+          this.snackBar.open('Individuelle Profilanpassung gespeichert.', 'OK', { duration: 3000 });
+        },
+        error: (err) => {
+          const detail = err?.error?.detail ?? 'Anpassung konnte nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+    });
+  }
+
   openEditDialog(plant: PlantDetail): void {
     const ref = this.dialog.open(PlantFormDialogComponent, {
-      width: 'min(580px, 94vw)',
+      width: 'min(620px, 94vw)',
       data: { plant }
     });
 
