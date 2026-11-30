@@ -9,20 +9,22 @@ namespace PersephonesSentinel.Application.Notifications;
 
 public sealed class NotificationService
 {
+    private static readonly SemaphoreSlim DispatchGate = new(1, 1);
+
     private readonly INotificationRepository _repository;
     private readonly CareTaskService _taskService;
-    private readonly INotificationChannel _channel;
+    private readonly IReadOnlyList<INotificationChannel> _channels;
     private readonly IClock _clock;
 
     public NotificationService(
         INotificationRepository repository,
         CareTaskService taskService,
-        INotificationChannel channel,
+        IEnumerable<INotificationChannel> channels,
         IClock clock)
     {
         _repository = repository;
         _taskService = taskService;
-        _channel = channel;
+        _channels = channels.ToList();
         _clock = clock;
     }
 
@@ -79,114 +81,166 @@ public sealed class NotificationService
 
     /// <summary>
     /// Evaluates due tasks and dispatches daily summary and/or opt-in critical alerts with deduplication (PS-NT-002..009).
+    /// Serialized via DispatchGate and persists records before external delivery so cancellation/failures never lose dedup state.
     /// </summary>
     public async Task<NotificationDispatchResultDto> EvaluateAndDispatchAsync(
         bool forceDailySummary,
         CancellationToken cancellationToken)
     {
-        var pref = await GetOrCreatePreferenceAsync(cancellationToken);
-        var nowUtc = _clock.UtcNow;
-        var dueTasks = await _taskService.ListTasksAsync(includeSnoozed: false, cancellationToken);
-
-        var created = new List<NotificationRecord>();
-        var suppressed = 0;
-
-        // 1) Opt-in critical immediate alerts (PS-NT-003, PS-NT-008)
-        if (pref.CriticalAlertsEnabled)
+        await DispatchGate.WaitAsync(cancellationToken);
+        try
         {
-            var criticalTasks = dueTasks.Where(t => t.Priority == TaskPriority.Critical).ToList();
-            var dedupCutoff = nowUtc.AddHours(-pref.MinRepeatIntervalHours);
+            var pref = await GetOrCreatePreferenceAsync(cancellationToken);
+            var nowUtc = _clock.UtcNow;
+            var dueTasks = await _taskService.ListTasksAsync(includeSnoozed: false, cancellationToken);
 
-            foreach (var task in criticalTasks)
+            var created = new List<NotificationRecord>();
+            var suppressed = 0;
+
+            // 1) Opt-in critical immediate alerts (PS-NT-003, PS-NT-008) with batched dedup lookup
+            if (pref.CriticalAlertsEnabled)
             {
-                var dedupKey = $"critical:{task.PlantId}:{task.Category}";
-                var alreadySent = await _repository.ExistsRecentWithKeyAsync(dedupKey, dedupCutoff, cancellationToken);
-                if (alreadySent)
+                var criticalTasks = dueTasks.Where(t => t.Priority == TaskPriority.Critical).ToList();
+                if (criticalTasks.Count > 0)
                 {
-                    suppressed++;
-                    continue;
-                }
+                    var dedupCutoff = nowUtc.AddHours(-pref.MinRepeatIntervalHours);
+                    var candidateKeys = criticalTasks
+                        .Select(t => $"critical:{t.PlantId}:{t.Category}")
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
 
-                var record = NotificationRecord.Create(
-                    NotificationType.CriticalAlert,
-                    TaskPriority.Critical,
-                    dedupKey,
-                    $"Kritisch: {task.PlantLabel} – {task.Title}",
-                    $"{task.Reason} ({task.DataBasisLabel})",
-                    nowUtc,
-                    task.PlantId,
-                    task.Category);
+                    var recentKeys = await _repository.GetRecentDeduplicationKeysAsync(
+                        candidateKeys,
+                        dedupCutoff,
+                        cancellationToken);
 
-                await DeliverIfConfiguredAsync(pref, record, cancellationToken);
-                await _repository.AddNotificationAsync(record, cancellationToken);
-                created.Add(record);
-            }
-        }
+                    foreach (var task in criticalTasks)
+                    {
+                        var dedupKey = $"critical:{task.PlantId}:{task.Category}";
+                        if (recentKeys.Contains(dedupKey))
+                        {
+                            suppressed++;
+                            continue;
+                        }
 
-        // 2) Daily summary (PS-NT-002, PS-NT-008)
-        if (pref.DailySummaryEnabled || forceDailySummary)
-        {
-            var localNow = ConvertToPreferenceTime(nowUtc, pref.TimeZoneId);
-            var isPastScheduledHour = localNow.Hour >= pref.DailySummaryHourLocal;
+                        var record = NotificationRecord.Create(
+                            NotificationType.CriticalAlert,
+                            TaskPriority.Critical,
+                            dedupKey,
+                            $"Kritisch: {task.PlantLabel} – {task.Title}",
+                            $"{task.Reason} ({task.DataBasisLabel})",
+                            nowUtc,
+                            task.PlantId,
+                            task.Category);
 
-            if (forceDailySummary || isPastScheduledHour)
-            {
-                var dedupKey = $"daily:{localNow:yyyy-MM-dd}";
-                var sinceUtc = nowUtc.AddHours(-36);
-                var alreadySentToday = await _repository.ExistsRecentWithKeyAsync(dedupKey, sinceUtc, cancellationToken);
-
-                if (alreadySentToday)
-                {
-                    suppressed++;
-                }
-                else if (dueTasks.Count > 0 || forceDailySummary)
-                {
-                    var highestPriority = dueTasks.Count > 0
-                        ? dueTasks.Max(t => t.Priority)
-                        : TaskPriority.Info;
-
-                    var summaryMessage = BuildDailySummaryMessage(dueTasks);
-                    var record = NotificationRecord.Create(
-                        NotificationType.DailySummary,
-                        highestPriority,
-                        dedupKey,
-                        $"Tägliche Pflegezusammenfassung ({localNow:dd.MM.yyyy}) – {dueTasks.Count} Aufgabe(n)",
-                        summaryMessage,
-                        nowUtc);
-
-                    await DeliverIfConfiguredAsync(pref, record, cancellationToken);
-                    await _repository.AddNotificationAsync(record, cancellationToken);
-                    created.Add(record);
+                        await _repository.AddNotificationAsync(record, cancellationToken);
+                        created.Add(record);
+                    }
                 }
             }
-        }
 
-        if (created.Count > 0)
+            // 2) Daily summary (PS-NT-002, PS-NT-008)
+            if (pref.DailySummaryEnabled || forceDailySummary)
+            {
+                var localNow = ConvertToPreferenceTime(nowUtc, pref.TimeZoneId);
+                var isPastScheduledHour = localNow.Hour >= pref.DailySummaryHourLocal;
+
+                if (forceDailySummary || isPastScheduledHour)
+                {
+                    var dedupKey = $"daily:{localNow:yyyy-MM-dd}";
+                    var sinceUtc = nowUtc.AddHours(-36);
+                    var alreadySentToday = await _repository.ExistsRecentWithKeyAsync(dedupKey, sinceUtc, cancellationToken);
+
+                    if (alreadySentToday)
+                    {
+                        suppressed++;
+                    }
+                    else if (dueTasks.Count > 0 || forceDailySummary)
+                    {
+                        var highestPriority = dueTasks.Count > 0
+                            ? dueTasks.Max(t => t.Priority)
+                            : TaskPriority.Info;
+
+                        var summaryMessage = BuildDailySummaryMessage(dueTasks);
+                        var record = NotificationRecord.Create(
+                            NotificationType.DailySummary,
+                            highestPriority,
+                            dedupKey,
+                            $"Tägliche Pflegezusammenfassung ({localNow:dd.MM.yyyy}) – {dueTasks.Count} Aufgabe(n)",
+                            summaryMessage,
+                            nowUtc);
+
+                        await _repository.AddNotificationAsync(record, cancellationToken);
+                        created.Add(record);
+                    }
+                }
+            }
+
+            if (created.Count > 0)
+            {
+                // Persist deduplication records BEFORE external channel I/O.
+                await _repository.SaveChangesAsync(cancellationToken);
+
+                var anyDeliveryRecorded = false;
+                foreach (var record in created)
+                {
+                    if (await DeliverToChannelsAsync(pref, record, cancellationToken))
+                    {
+                        anyDeliveryRecorded = true;
+                    }
+                }
+
+                if (anyDeliveryRecorded)
+                {
+                    await _repository.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            return new NotificationDispatchResultDto(
+                created.Count,
+                suppressed,
+                created.Select(MapRecord).ToList());
+        }
+        finally
         {
-            await _repository.SaveChangesAsync(cancellationToken);
+            DispatchGate.Release();
         }
-
-        return new NotificationDispatchResultDto(
-            created.Count,
-            suppressed,
-            created.Select(MapRecord).ToList());
     }
 
-    private async Task DeliverIfConfiguredAsync(
+    private async Task<bool> DeliverToChannelsAsync(
         NotificationPreference pref,
         NotificationRecord record,
         CancellationToken cancellationToken)
     {
-        if (!pref.WebhookEnabled || string.IsNullOrWhiteSpace(pref.WebhookUrl))
+        var anyAttempted = false;
+        var anySucceeded = false;
+        var errors = new List<string>();
+
+        foreach (var channel in _channels)
         {
-            return;
+            var outcome = await channel.DeliverAsync(pref, record, cancellationToken);
+            if (!outcome.Attempted)
+            {
+                continue;
+            }
+
+            anyAttempted = true;
+            if (outcome.Delivered)
+            {
+                anySucceeded = true;
+            }
+            else if (!string.IsNullOrWhiteSpace(outcome.Error))
+            {
+                errors.Add(outcome.Error);
+            }
         }
 
-        var outcome = await _channel.DeliverAsync(pref, record, cancellationToken);
-        if (outcome.Attempted)
+        if (anyAttempted)
         {
-            record.RecordWebhookOutcome(outcome.Delivered, outcome.Error);
+            record.RecordWebhookOutcome(anySucceeded, errors.Count > 0 ? string.Join(" | ", errors) : null);
         }
+
+        return anyAttempted;
     }
 
     private async Task<NotificationPreference> GetOrCreatePreferenceAsync(CancellationToken cancellationToken)

@@ -207,7 +207,8 @@ public static class PlantCareEvaluator
             baseCheckIntervalDays,
             isAdaptiveEnabled,
             checksForAdaptive,
-            activeEvents);
+            activeEvents,
+            utcNow);
         var checkIntervalDays = adaptiveInterval.EffectiveIntervalDays;
 
         if (plant.IsArchived)
@@ -236,11 +237,15 @@ public static class PlantCareEvaluator
                 AdaptiveInterval: adaptiveInterval);
         }
 
-        // Determine whether a recent manual check is still valid (not superseded by a newer watering or expired).
+        // Determine whether a recent manual check is still valid.
+        // Per PS-NT-007 / PS-RU-013, a TooWet warning is NOT cleared by logging a watering event;
+        // it stays active until a newer moisture evaluation confirms recovery.
         var manualCheck = context.LatestManualCheck;
         var isManualCheckFresh = manualCheck is not null
             && (utcNow - manualCheck.ObservedAtUtc).TotalDays < checkIntervalDays
-            && (!lastWateredAtUtc.HasValue || manualCheck.ObservedAtUtc >= lastWateredAtUtc.Value);
+            && (!lastWateredAtUtc.HasValue
+                || manualCheck.ObservedAtUtc >= lastWateredAtUtc.Value
+                || manualCheck.MoistureStatus == MoistureStatus.TooWet);
 
         // Choose the most recent usable moisture signal (manual check vs. calibrated/valid current sensor).
         var moistureStatus = MoistureStatus.Unknown;
@@ -450,7 +455,8 @@ public static class PlantCareEvaluator
             LatestMoistureRawValue: sensorEval.RawValue,
             LatestMoistureUnit: sensorEval.Unit,
             IsSensorCalibrated: sensorEval.IsCalibrated,
-            SensorSuitabilityWarning: suitabilityWarning);
+            SensorSuitabilityWarning: suitabilityWarning,
+            AdaptiveInterval: adaptiveInterval);
     }
 
     private sealed record SensorEvaluationResult(
@@ -553,26 +559,27 @@ public static class PlantCareEvaluator
                 $"Rohwert von Sensor „{sensor.DisplayName}“ liegt vor, aber Substrat/Sensortyp sind für Bodenfeuchtemessung nicht empfohlen. Bitte Substrat manuell prüfen.");
         }
 
-        // A watering event recorded after the latest sensor reading supersedes the pre-watering reading
-        // so the plant does not remain stuck on "Water" until the next sensor telemetry interval.
-        if (lastWateredAtUtc.HasValue && measurement.ObservedAtUtc < lastWateredAtUtc.Value)
-        {
-            return new SensorEvaluationResult(
-                SensorFreshness.Current,
-                null,
-                null,
-                measurement.RawValue,
-                measurement.Unit,
-                hasMatchingCalibration,
-                null,
-                null);
-        }
+        var wateredAfterMeasurement = lastWateredAtUtc.HasValue && measurement.ObservedAtUtc < lastWateredAtUtc.Value;
 
         if (measurement.ValueKind == MeasurementValueKind.Raw)
         {
             if (hasMatchingCalibration)
             {
                 var status = calibration!.EvaluateQualitativeStatus(measurement.RawValue);
+                // Per PS-NT-007 / PS-RU-013: watering after TooWet must NOT clear the TooWet warning.
+                if (wateredAfterMeasurement && status != MoistureStatus.TooWet)
+                {
+                    return new SensorEvaluationResult(
+                        SensorFreshness.Current,
+                        null,
+                        null,
+                        measurement.RawValue,
+                        measurement.Unit,
+                        true,
+                        null,
+                        null);
+                }
+
                 return new SensorEvaluationResult(
                     SensorFreshness.Current,
                     status,
@@ -580,6 +587,19 @@ public static class PlantCareEvaluator
                     measurement.RawValue,
                     measurement.Unit,
                     true,
+                    null,
+                    null);
+            }
+
+            if (wateredAfterMeasurement)
+            {
+                return new SensorEvaluationResult(
+                    SensorFreshness.Current,
+                    null,
+                    null,
+                    measurement.RawValue,
+                    measurement.Unit,
+                    false,
                     null,
                     null);
             }
@@ -621,10 +641,36 @@ public static class PlantCareEvaluator
                 _ => MoistureStatus.TooWet
             };
 
+            if (wateredAfterMeasurement && status != MoistureStatus.TooWet)
+            {
+                return new SensorEvaluationResult(
+                    SensorFreshness.Current,
+                    null,
+                    null,
+                    measurement.RawValue,
+                    measurement.Unit,
+                    false,
+                    null,
+                    null);
+            }
+
             return new SensorEvaluationResult(
                 SensorFreshness.Current,
                 status,
                 measurement.ObservedAtUtc,
+                measurement.RawValue,
+                measurement.Unit,
+                false,
+                null,
+                null);
+        }
+
+        if (wateredAfterMeasurement)
+        {
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                null,
+                null,
                 measurement.RawValue,
                 measurement.Unit,
                 false,

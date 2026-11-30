@@ -40,6 +40,7 @@ public sealed class TasksController : ControllerBase
 
     [HttpDelete("snooze/{plantId:guid}/{category}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ClearSnooze(
         Guid plantId,
         CareTaskCategory category,

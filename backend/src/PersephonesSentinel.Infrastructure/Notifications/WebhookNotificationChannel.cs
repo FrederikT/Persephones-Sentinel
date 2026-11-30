@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Domain.Entities;
@@ -7,10 +9,9 @@ namespace PersephonesSentinel.Infrastructure.Notifications;
 
 public sealed class WebhookNotificationChannel : INotificationChannel
 {
-    private static readonly HttpClient SharedClient = new()
-    {
-        Timeout = TimeSpan.FromSeconds(10)
-    };
+    private const long MaxResponseBytes = 64 * 1024;
+
+    private static readonly HttpClient SharedClient = CreateHardenedHttpClient();
 
     private readonly ILogger<WebhookNotificationChannel> _logger;
 
@@ -31,9 +32,10 @@ public sealed class WebhookNotificationChannel : INotificationChannel
 
         if (!Uri.TryCreate(preference.WebhookUrl, UriKind.Absolute, out var uri)
             || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
-            || !string.IsNullOrEmpty(uri.UserInfo))
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || NotificationPreference.IsBlockedWebhookHost(uri.Host))
         {
-            return new NotificationDeliveryResult(true, false, "Ungültige Webhook-URL.");
+            return new NotificationDeliveryResult(true, false, "Ungültige oder blockierte Webhook-URL.");
         }
 
         try
@@ -50,7 +52,16 @@ public sealed class WebhookNotificationChannel : INotificationChannel
                 createdAtUtc = notification.CreatedAtUtc
             };
 
-            using var response = await SharedClient.PostAsJsonAsync(uri, payload, cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = JsonContent.Create(payload)
+            };
+
+            using var response = await SharedClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+
             if (response.IsSuccessStatusCode)
             {
                 return new NotificationDeliveryResult(true, true, null);
@@ -63,10 +74,68 @@ public sealed class WebhookNotificationChannel : INotificationChannel
                 (int)response.StatusCode);
             return new NotificationDeliveryResult(true, false, statusError);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Webhook-Zustellung an Host {Host} fehlgeschlagen.", uri.Host);
-            return new NotificationDeliveryResult(true, false, "Webhook-Endpunkt nicht erreichbar oder Timeout.");
+            throw;
         }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            _logger.LogWarning("Webhook-Zustellung an Host {Host} fehlgeschlagen ({ErrorType}).", uri.Host, ex.GetType().Name);
+            return new NotificationDeliveryResult(true, false, "Webhook-Endpunkt nicht erreichbar, blockiert oder Timeout.");
+        }
+    }
+
+    private static HttpClient CreateHardenedHttpClient()
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectTimeout = TimeSpan.FromSeconds(5),
+            ConnectCallback = async (context, ct) =>
+            {
+                var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
+                IPAddress? allowedAddress = null;
+
+                foreach (var address in addresses)
+                {
+                    if (NotificationPreference.IsBlockedWebhookIp(address))
+                    {
+                        throw new InvalidOperationException(
+                            "Webhook-Ziel löst auf eine blockierte Loopback-, Link-Local- oder Metadata-Adresse auf.");
+                    }
+
+                    allowedAddress ??= address;
+                }
+
+                if (allowedAddress is null)
+                {
+                    throw new HttpRequestException("Webhook-Host konnte nicht aufgelöst werden.");
+                }
+
+                var socket = new Socket(allowedAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+                {
+                    NoDelay = true
+                };
+
+                try
+                {
+                    await socket.ConnectAsync(allowedAddress, context.DnsEndPoint.Port, ct);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+        };
+
+        return new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize = MaxResponseBytes
+        };
     }
 }

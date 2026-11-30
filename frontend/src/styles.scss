@@ -143,6 +143,11 @@ a {
     background: var(--ps-badge-archived-bg);
     color: var(--ps-badge-archived-fg);
   }
+
+  &--conflict {
+    background: var(--ps-danger-bg);
+    color: var(--ps-danger-fg);
+  }
 }
 
 .ps-error-banner {

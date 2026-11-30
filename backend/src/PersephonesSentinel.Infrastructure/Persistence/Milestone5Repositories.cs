@@ -14,10 +14,16 @@ public sealed class CareTaskSnoozeRepository : ICareTaskSnoozeRepository
         _dbContext = dbContext;
     }
 
-    public async Task<IReadOnlyList<CareTaskSnooze>> ListAllAsync(CancellationToken cancellationToken) =>
-        await _dbContext.CareTaskSnoozes
+    public async Task<IReadOnlyList<CareTaskSnooze>> ListActiveAsync(
+        DateTimeOffset asOfUtc,
+        CancellationToken cancellationToken)
+    {
+        var utcNow = asOfUtc.ToUniversalTime();
+        return await _dbContext.CareTaskSnoozes
             .AsNoTracking()
+            .Where(s => s.SnoozedUntilUtc > utcNow)
             .ToListAsync(cancellationToken);
+    }
 
     public Task<CareTaskSnooze?> GetAsync(
         Guid plantId,
@@ -55,7 +61,9 @@ public sealed class NotificationRepository : INotificationRepository
     }
 
     public Task<NotificationPreference?> GetPreferenceAsync(CancellationToken cancellationToken) =>
-        _dbContext.NotificationPreferences.FirstOrDefaultAsync(cancellationToken);
+        _dbContext.NotificationPreferences
+            .OrderBy(p => p.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public async Task AddPreferenceAsync(
         NotificationPreference preference,
@@ -95,6 +103,27 @@ public sealed class NotificationRepository : INotificationRepository
             .AnyAsync(
                 n => n.DeduplicationKey == deduplicationKey && n.CreatedAtUtc >= cutoff,
                 cancellationToken);
+    }
+
+    public async Task<IReadOnlySet<string>> GetRecentDeduplicationKeysAsync(
+        IReadOnlyCollection<string> keys,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        if (keys.Count == 0)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var cutoff = sinceUtc.ToUniversalTime();
+        var matched = await _dbContext.NotificationRecords
+            .AsNoTracking()
+            .Where(n => keys.Contains(n.DeduplicationKey) && n.CreatedAtUtc >= cutoff)
+            .Select(n => n.DeduplicationKey)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<string>(matched, StringComparer.Ordinal);
     }
 
     public async Task AddNotificationAsync(

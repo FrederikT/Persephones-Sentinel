@@ -5,7 +5,7 @@ namespace PersephonesSentinel.Application.Abstractions;
 
 public interface ICareTaskSnoozeRepository
 {
-    Task<IReadOnlyList<CareTaskSnooze>> ListAllAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<CareTaskSnooze>> ListActiveAsync(DateTimeOffset asOfUtc, CancellationToken cancellationToken);
     Task<CareTaskSnooze?> GetAsync(Guid plantId, CareTaskCategory category, CancellationToken cancellationToken);
     Task AddAsync(CareTaskSnooze snooze, CancellationToken cancellationToken);
     Task DeleteAsync(Guid plantId, CareTaskCategory category, CancellationToken cancellationToken);
@@ -23,6 +23,10 @@ public interface INotificationRepository
     Task<NotificationRecord?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> ExistsRecentWithKeyAsync(
         string deduplicationKey,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken);
+    Task<IReadOnlySet<string>> GetRecentDeduplicationKeysAsync(
+        IReadOnlyCollection<string> keys,
         DateTimeOffset sinceUtc,
         CancellationToken cancellationToken);
     Task AddNotificationAsync(NotificationRecord record, CancellationToken cancellationToken);

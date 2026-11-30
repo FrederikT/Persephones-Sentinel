@@ -1,6 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -165,12 +171,18 @@ import { PlantApiService } from '../../core/services/plant-api.service';
             <div class="ps-two-col">
               <mat-form-field appearance="outline">
                 <mat-label>Uhrzeit (0–23 Uhr)</mat-label>
-                <input matInput type="number" min="0" max="23" formControlName="dailySummaryHourLocal" />
+                <input matInput type="number" step="1" min="0" max="23" formControlName="dailySummaryHourLocal" />
+                @if (prefForm.controls.dailySummaryHourLocal.invalid) {
+                  <mat-error>Ganze Zahl zwischen 0 und 23 erforderlich.</mat-error>
+                }
               </mat-form-field>
 
               <mat-form-field appearance="outline">
                 <mat-label>Zeitzone (IANA / System)</mat-label>
                 <input matInput formControlName="timeZoneId" placeholder="z. B. UTC oder Europe/Berlin" />
+                @if (prefForm.controls.timeZoneId.invalid) {
+                  <mat-error>Bitte eine gültige Zeitzonen-ID angeben.</mat-error>
+                }
               </mat-form-field>
             </div>
 
@@ -180,7 +192,10 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
             <mat-form-field appearance="outline">
               <mat-label>Mindestabstand gegen Meldungsschleifen (Std., 1–168)</mat-label>
-              <input matInput type="number" min="1" max="168" formControlName="minRepeatIntervalHours" />
+              <input matInput type="number" step="1" min="1" max="168" formControlName="minRepeatIntervalHours" />
+              @if (prefForm.controls.minRepeatIntervalHours.invalid) {
+                <mat-error>Ganze Zahl zwischen 1 und 168 erforderlich.</mat-error>
+              }
             </mat-form-field>
 
             <mat-checkbox formControlName="webhookEnabled">
@@ -192,6 +207,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                 <mat-label>Webhook-URL (https:// oder lokales http://)</mat-label>
                 <input matInput formControlName="webhookUrl" placeholder="https://notify.example.local/sentinel" />
               </mat-form-field>
+              @if (prefForm.hasError('webhookUrlRequired')) {
+                <p class="ps-inline-error" role="alert">Bei aktiviertem Webhook ist eine gültige HTTP(S)-URL erforderlich.</p>
+              }
             }
 
             <button mat-flat-button color="primary" type="submit" [disabled]="prefForm.invalid || busy()">
@@ -384,15 +402,27 @@ export class TaskCenterComponent implements OnInit {
 
   readonly formatPriority = formatTaskPriorityLabel;
 
-  readonly prefForm = this.fb.nonNullable.group({
-    dailySummaryEnabled: [true],
-    dailySummaryHourLocal: [8, [Validators.required, Validators.min(0), Validators.max(23)]],
-    timeZoneId: ['UTC', [Validators.required, Validators.maxLength(64)]],
-    criticalAlertsEnabled: [false],
-    webhookEnabled: [false],
-    webhookUrl: ['', Validators.maxLength(500)],
-    minRepeatIntervalHours: [24, [Validators.required, Validators.min(1), Validators.max(168)]]
-  });
+  readonly prefForm = this.fb.nonNullable.group(
+    {
+      dailySummaryEnabled: [true],
+      dailySummaryHourLocal: [8, [Validators.required, Validators.min(0), Validators.max(23), Validators.pattern(/^\d+$/)]],
+      timeZoneId: ['UTC', [Validators.required, Validators.maxLength(64), Validators.pattern(/\S/)]],
+      criticalAlertsEnabled: [false],
+      webhookEnabled: [false],
+      webhookUrl: ['', Validators.maxLength(500)],
+      minRepeatIntervalHours: [24, [Validators.required, Validators.min(1), Validators.max(168), Validators.pattern(/^\d+$/)]]
+    },
+    {
+      validators: (group: AbstractControl): ValidationErrors | null => {
+        const enabled = Boolean(group.get('webhookEnabled')?.value);
+        const url = String(group.get('webhookUrl')?.value ?? '').trim();
+        if (enabled && !/^https?:\/\/\S+$/i.test(url)) {
+          return { webhookUrlRequired: true };
+        }
+        return null;
+      }
+    }
+  );
 
   ngOnInit(): void {
     this.loadTasks();
@@ -421,7 +451,8 @@ export class TaskCenterComponent implements OnInit {
 
   loadNotifications(): void {
     this.api.listNotifications(false, 30).subscribe({
-      next: (list) => this.notifications.set(list)
+      next: (list) => this.notifications.set(list),
+      error: () => this.snackBar.open('Benachrichtigungen konnten nicht geladen werden.', 'OK', { duration: 4000 })
     });
   }
 
@@ -437,7 +468,8 @@ export class TaskCenterComponent implements OnInit {
           webhookUrl: pref.webhookUrl ?? '',
           minRepeatIntervalHours: pref.minRepeatIntervalHours
         });
-      }
+      },
+      error: () => this.snackBar.open('Benachrichtigungseinstellungen konnten nicht geladen werden.', 'OK', { duration: 4000 })
     });
   }
 
@@ -499,7 +531,10 @@ export class TaskCenterComponent implements OnInit {
         this.busy.set(false);
         this.loadNotifications();
       },
-      error: () => this.busy.set(false)
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Benachrichtigung konnte nicht aktualisiert werden.', 'OK', { duration: 4000 });
+      }
     });
   }
 
@@ -515,7 +550,10 @@ export class TaskCenterComponent implements OnInit {
         this.snackBar.open('Alle Benachrichtigungen als gelesen markiert.', 'OK', { duration: 3000 });
         this.loadNotifications();
       },
-      error: () => this.busy.set(false)
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Benachrichtigungen konnten nicht als gelesen markiert werden.', 'OK', { duration: 4000 });
+      }
     });
   }
 
@@ -560,8 +598,17 @@ export class TaskCenterComponent implements OnInit {
         minRepeatIntervalHours: Number(v.minRepeatIntervalHours)
       })
       .subscribe({
-        next: () => {
+        next: (saved) => {
           this.busy.set(false);
+          this.prefForm.reset({
+            dailySummaryEnabled: saved.dailySummaryEnabled,
+            dailySummaryHourLocal: saved.dailySummaryHourLocal,
+            timeZoneId: saved.timeZoneId,
+            criticalAlertsEnabled: saved.criticalAlertsEnabled,
+            webhookEnabled: saved.webhookEnabled,
+            webhookUrl: saved.webhookUrl ?? '',
+            minRepeatIntervalHours: saved.minRepeatIntervalHours
+          });
           this.snackBar.open('Benachrichtigungseinstellungen gespeichert.', 'OK', { duration: 3000 });
         },
         error: (err) => {

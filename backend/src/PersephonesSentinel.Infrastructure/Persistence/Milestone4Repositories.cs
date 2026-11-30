@@ -113,34 +113,56 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         DateTimeOffset sinceUtc,
         CancellationToken cancellationToken)
     {
-        if (plantIds.Count == 0 && containerIds.Count == 0)
+        var grouped = new Dictionary<Guid, List<ManualCheck>>();
+        var cutoff = sinceUtc.ToUniversalTime();
+
+        if (plantIds.Count > 0)
         {
-            return new Dictionary<Guid, IReadOnlyList<ManualCheck>>();
+            var plantChecks = await _dbContext.ManualChecks
+                .AsNoTracking()
+                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value) && m.ObservedAtUtc >= cutoff)
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.RecordedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            foreach (var check in plantChecks)
+            {
+                var key = check.PlantId!.Value;
+                if (!grouped.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    grouped[key] = list;
+                }
+
+                if (list.Count < 10)
+                {
+                    list.Add(check);
+                }
+            }
         }
 
-        var cutoff = sinceUtc.ToUniversalTime();
-        var items = await _dbContext.ManualChecks
-            .AsNoTracking()
-            .Where(m => m.ObservedAtUtc >= cutoff &&
-                ((m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value)) ||
-                 (m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value))))
-            .OrderByDescending(m => m.ObservedAtUtc)
-            .ThenByDescending(m => m.RecordedAtUtc)
-            .ToListAsync(cancellationToken);
-
-        var grouped = new Dictionary<Guid, List<ManualCheck>>();
-        foreach (var check in items)
+        if (containerIds.Count > 0)
         {
-            var key = check.PlantId ?? check.ContainerId!.Value;
-            if (!grouped.TryGetValue(key, out var list))
-            {
-                list = [];
-                grouped[key] = list;
-            }
+            var containerChecks = await _dbContext.ManualChecks
+                .AsNoTracking()
+                .Where(m => m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value) && m.ObservedAtUtc >= cutoff)
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.RecordedAtUtc)
+                .ToListAsync(cancellationToken);
 
-            if (list.Count < 10)
+            foreach (var check in containerChecks)
             {
-                list.Add(check);
+                var key = check.ContainerId!.Value;
+                if (!grouped.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    grouped[key] = list;
+                }
+
+                if (list.Count < 10)
+                {
+                    list.Add(check);
+                }
             }
         }
 

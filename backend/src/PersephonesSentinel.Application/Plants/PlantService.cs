@@ -68,9 +68,9 @@ public sealed class PlantService
         return plants
             .Select(plant =>
             {
-                var latestCheck = ResolveLatestManualCheck(plant, latestChecks);
-                var recentChecks = ResolveRecentManualChecks(plant, recentChecksByTarget);
-                var activeSensor = ResolveActiveSensor(plant, activeSensors);
+                var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
+                var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
+                var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
                 return MapSummary(plant, nowUtc, latestCheck, recentChecks, activeSensor);
             })
             .OrderBy(p => p.IsArchived)
@@ -240,89 +240,9 @@ public sealed class PlantService
             cancellationToken);
 
         var latestCheck = manualChecks.FirstOrDefault();
-        var activeSensor = ResolveActiveSensor(plant, activeSensors);
+        var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
 
         return MapDetail(plant, nowUtc, manualChecks, latestCheck, activeSensor);
-    }
-
-    private static ManualCheck? ResolveLatestManualCheck(
-        Plant plant,
-        IReadOnlyDictionary<Guid, ManualCheck> byTargetId)
-    {
-        byTargetId.TryGetValue(plant.Id, out var plantCheck);
-        ManualCheck? containerCheck = null;
-        if (plant.ContainerId.HasValue)
-        {
-            byTargetId.TryGetValue(plant.ContainerId.Value, out containerCheck);
-        }
-
-        if (plantCheck is null)
-        {
-            return containerCheck;
-        }
-
-        if (containerCheck is null)
-        {
-            return plantCheck;
-        }
-
-        if (plantCheck.ObservedAtUtc != containerCheck.ObservedAtUtc)
-        {
-            return plantCheck.ObservedAtUtc > containerCheck.ObservedAtUtc ? plantCheck : containerCheck;
-        }
-
-        return plantCheck.RecordedAtUtc >= containerCheck.RecordedAtUtc ? plantCheck : containerCheck;
-    }
-
-    private static IReadOnlyList<ManualCheck> ResolveRecentManualChecks(
-        Plant plant,
-        IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>> byTargetId)
-    {
-        byTargetId.TryGetValue(plant.Id, out var plantChecks);
-        IReadOnlyList<ManualCheck>? containerChecks = null;
-        if (plant.ContainerId.HasValue)
-        {
-            byTargetId.TryGetValue(plant.ContainerId.Value, out containerChecks);
-        }
-
-        if (plantChecks is null && containerChecks is null)
-        {
-            return [];
-        }
-
-        if (plantChecks is null)
-        {
-            return containerChecks!;
-        }
-
-        if (containerChecks is null)
-        {
-            return plantChecks;
-        }
-
-        return plantChecks
-            .Concat(containerChecks)
-            .OrderByDescending(c => c.ObservedAtUtc)
-            .ThenByDescending(c => c.RecordedAtUtc)
-            .Take(10)
-            .ToList();
-    }
-
-    private static ActiveSensorSnapshot? ResolveActiveSensor(
-        Plant plant,
-        IReadOnlyDictionary<Guid, ActiveSensorSnapshot> byTargetId)
-    {
-        if (byTargetId.TryGetValue(plant.Id, out var plantSensor))
-        {
-            return plantSensor;
-        }
-
-        if (plant.ContainerId.HasValue && byTargetId.TryGetValue(plant.ContainerId.Value, out var containerSensor))
-        {
-            return containerSensor;
-        }
-
-        return null;
     }
 
     private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(

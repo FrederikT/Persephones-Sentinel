@@ -35,13 +35,16 @@ public static class CareTaskEvaluator
     public const int AbsoluteMinCheckIntervalDays = 2;
     public const int AbsoluteMaxCheckIntervalDays = 21;
     public const int MaxStepAdjustmentDays = 2;
+    public const int AdaptiveHistoryWindowDays = 90;
+    public const int MaxAdaptiveChecksEvaluated = 10;
     public const int DefaultFertilizingCheckIntervalDays = 28;
 
     public static AdaptiveIntervalInfo EvaluateAdaptiveInterval(
         int baseIntervalDays,
         bool isAdaptiveEnabled,
         IReadOnlyList<ManualCheck> recentManualChecks,
-        IReadOnlyList<CareEvent> activeWaterings)
+        IReadOnlyList<CareEvent> activeWaterings,
+        DateTimeOffset? asOfUtc = null)
     {
         var safeBase = Math.Clamp(baseIntervalDays, 1, 90);
 
@@ -56,14 +59,27 @@ public static class CareTaskEvaluator
                 Explanation: "Adaptive Kontrollintervalle sind für diese Pflanze deaktiviert; es gilt das feste Basisintervall.");
         }
 
+        DateTimeOffset? cutoffUtc = asOfUtc.HasValue
+            ? asOfUtc.Value.ToUniversalTime().AddDays(-AdaptiveHistoryWindowDays)
+            : null;
+
+        var scopedChecks = recentManualChecks
+            .Where(c => !cutoffUtc.HasValue || c.ObservedAtUtc >= cutoffUtc.Value)
+            .OrderByDescending(c => c.ObservedAtUtc)
+            .ThenByDescending(c => c.RecordedAtUtc)
+            .Take(MaxAdaptiveChecksEvaluated)
+            .ToList();
+
         var orderedWaterings = activeWaterings
-            .Where(w => !w.IsCancelled && w.EventType == CareEventType.Watering)
+            .Where(w => !w.IsCancelled
+                && w.EventType == CareEventType.Watering
+                && (!cutoffUtc.HasValue || w.OccurredAtUtc >= cutoffUtc.Value))
             .OrderByDescending(w => w.OccurredAtUtc)
             .Take(6)
             .ToList();
 
         // Guardrail (PS-RU-010, PS-RE-005): Detect repeated early watering without dry checks.
-        if (HasRepeatedEarlyWateringPattern(safeBase, orderedWaterings, recentManualChecks))
+        if (HasRepeatedEarlyWateringPattern(safeBase, orderedWaterings, scopedChecks))
         {
             return new AdaptiveIntervalInfo(
                 BaseIntervalDays: safeBase,
@@ -76,8 +92,7 @@ public static class CareTaskEvaluator
         }
 
         // Deduplicate checks to at most one per UTC day so repeated checks on the same day cannot game the interval.
-        var distinctDayChecks = recentManualChecks
-            .OrderByDescending(c => c.ObservedAtUtc)
+        var distinctDayChecks = scopedChecks
             .GroupBy(c => c.ObservedAtUtc.UtcDateTime.Date)
             .Select(g => g.First())
             .Take(5)
@@ -205,29 +220,43 @@ public static class CareTaskEvaluator
         if (assessment.RecommendedAction == RecommendedActionType.HoldWatering
             || assessment.MoistureStatus == MoistureStatus.TooWet)
         {
+            var wetBasis = assessment.MoistureDataSource == MoistureDataSource.Sensor
+                ? "Sensorgestützt"
+                : "Manuelle Kontrolle";
+            var wetReason = assessment.RecommendedAction == RecommendedActionType.HoldWatering
+                ? assessment.RecommendationReason
+                : "Substrat ist laut aktueller Feuchtigkeitsbewertung zu nass – bitte nicht gießen und Staunässe prüfen.";
+
             AddTask(
                 CareTaskCategory.HoldWateringWarning,
                 TaskPriority.Critical,
                 "Warnung: Substrat zu nass – nicht gießen",
-                assessment.RecommendationReason,
-                assessment.DataBasisLabel,
+                wetReason,
+                wetBasis,
                 "Bleibt bestehen, bis eine neue Feuchtigkeitskontrolle oder ein aktueller Sensorwert Entwarnung gibt.");
         }
 
         // 3. Sensor alert (Check, PS-SE-013, QS-10)
         if (assessment.SensorFreshness is SensorFreshness.Stale or SensorFreshness.Unreachable)
         {
-            var alertTitle = assessment.SensorFreshness == SensorFreshness.Unreachable
-                ? $"Sensor „{assessment.SensorDisplayName}“ nicht erreichbar"
-                : $"Sensordaten von „{assessment.SensorDisplayName}“ veraltet";
+            var isUnreachable = assessment.SensorFreshness == SensorFreshness.Unreachable;
+            var sensorLabel = string.IsNullOrWhiteSpace(assessment.SensorDisplayName)
+                ? "Zugeordneter Sensor"
+                : $"Sensor „{assessment.SensorDisplayName}“";
+            var alertTitle = isUnreachable
+                ? $"{sensorLabel} nicht erreichbar"
+                : $"Sensordaten von {sensorLabel} veraltet";
+            var alertReason = isUnreachable
+                ? $"{sensorLabel} ist als offline/nicht erreichbar gemeldet und liefert aktuell keine verlässlichen Bodenfeuchtewerte."
+                : $"Der letzte Bodenfeuchte-Messwert von {sensorLabel} hat die konfigurierte Veraltensgrenze überschritten.";
 
             AddTask(
                 CareTaskCategory.SensorAlert,
                 TaskPriority.Check,
                 alertTitle,
-                assessment.RecommendationReason,
-                assessment.DataBasisLabel,
-                "Sensorverbindung/Batterie prüfen oder Substrat manuell kontrollieren.");
+                alertReason,
+                isUnreachable ? "Sensor nicht erreichbar" : "Sensordaten veraltet",
+                "Sensorverbindung/Batterie prüfen oder Sensorzuordnung lösen.");
         }
 
         // 4. Water recommended (CareRecommended, PS-RE-001, PS-RE-002)

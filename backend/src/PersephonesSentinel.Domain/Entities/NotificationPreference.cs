@@ -1,9 +1,11 @@
+using System.Net;
 using PersephonesSentinel.Domain.Exceptions;
 
 namespace PersephonesSentinel.Domain.Entities;
 
 public sealed class NotificationPreference
 {
+    public static readonly Guid DefaultSingletonId = new("00000000-0000-0000-0000-000000000001");
     public const int MaxTimeZoneIdLength = 64;
     public const int MaxWebhookUrlLength = 500;
     public const int DefaultDailySummaryHourLocal = 8;
@@ -28,7 +30,7 @@ public sealed class NotificationPreference
     {
         return new NotificationPreference
         {
-            Id = Guid.NewGuid(),
+            Id = DefaultSingletonId,
             DailySummaryEnabled = true,
             DailySummaryHourLocal = DefaultDailySummaryHourLocal,
             TimeZoneId = DefaultTimeZoneId,
@@ -82,10 +84,11 @@ public sealed class NotificationPreference
 
             if (!Uri.TryCreate(normalizedWebhookUrl, UriKind.Absolute, out var uri)
                 || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
-                || !string.IsNullOrEmpty(uri.UserInfo))
+                || !string.IsNullOrEmpty(uri.UserInfo)
+                || IsBlockedWebhookHost(uri.Host))
             {
                 throw new DomainValidationException(
-                    "Webhook-URL muss eine gültige HTTP(S)-Adresse ohne eingebettete Zugangsdaten sein.");
+                    "Webhook-URL muss eine gültige HTTP(S)-Adresse ohne Zugangsdaten und ohne Loopback-/Link-Local-/Metadata-Ziel sein.");
             }
         }
 
@@ -102,5 +105,54 @@ public sealed class NotificationPreference
         WebhookUrl = normalizedWebhookUrl;
         MinRepeatIntervalHours = minRepeatIntervalHours;
         UpdatedAtUtc = nowUtc.ToUniversalTime();
+    }
+
+    public static bool IsBlockedWebhookHost(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return true;
+        }
+
+        var trimmed = host.Trim().Trim('[', ']');
+        if (string.Equals(trimmed, "localhost", StringComparison.OrdinalIgnoreCase)
+            || trimmed.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && IsBlockedWebhookIp(ip);
+    }
+
+    public static bool IsBlockedWebhookIp(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(ip)
+            || ip.Equals(IPAddress.Any)
+            || ip.Equals(IPAddress.IPv6Any)
+            || ip.IsIPv6LinkLocal
+            || ip.IsIPv6Multicast)
+        {
+            return true;
+        }
+
+        var bytes = ip.GetAddressBytes();
+        if (bytes.Length == 4)
+        {
+            // 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16 (link-local / cloud metadata), 224.0.0.0/4 (multicast)
+            if (bytes[0] == 0
+                || bytes[0] == 127
+                || (bytes[0] == 169 && bytes[1] == 254)
+                || bytes[0] >= 224)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

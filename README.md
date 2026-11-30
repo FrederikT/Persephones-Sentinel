@@ -2,23 +2,23 @@
 
 **Persephone's Sentinel** ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Bodenfeuchtigkeitssensor-Unterstützung. Sie verbindet Pflanzenverwaltung, Pflegeprotokolle, manuelle Kontrollen und vorsichtige, nachvollziehbare Pflegeempfehlungen – ohne fehlende Messwerte als Scheingenauigkeit auszugeben.
 
-> **Projektstatus:** Meilenstein 1–4 (sensorlose Pflanzenverwaltung, lokale Artprofile + JSON-Import, individuelle Profilüberschreibungen, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, erweiterte Pflegeereignisse inkl. Korrektur/Storno & Sammelaktionen, manuelle Feuchtigkeitskontrollen sowie optionale Sensorverwaltung inkl. versionierter Kalibrierung und abgesichertem ADR-0006-HTTP-Ingest) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Projektstatus:** Meilenstein 1–5 (Pflanzenverwaltung, Artprofile + JSON-Import, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, Pflegeprotokoll + Sammelaktionen, manuelle Feuchtigkeitskontrollen, optionale Sensorik + ADR-0006-Ingest sowie vorsichtig adaptive Kontrollintervalle, priorisierte Aufgaben-Engine mit Snooze, In-App-Benachrichtigungen, Webhook-Kanal & serverseitiger Scheduler) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ---
 
 ## Wesentliche Features (aktueller Stand & V1.0-Scope)
 
-### Bereits in Meilenstein 1–4 verfügbar
+### Bereits in Meilenstein 1–5 verfügbar
 - **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001` bis `PS-PL-011`).
 - **Lokale Artprofile & JSON-Import:** Kuratierte Zimmerpflanzen-Bibliothek mit Suche nach deutschem Trivialnamen oder botanischem Namen, Datenherkunft/Unsicherheitshinweisen, JSON-Import und geschützten pflanzenspezifischen Überschreibungen (`PS-PF-001` bis `PS-PF-009`).
 - **Standorthistorie & gemeinsame Gefäße:** Automatische Historisierung von Standortwechseln sowie optionale gemeinsame Pflanzgefäße mit automatischer Konflikterkennung bei widersprüchlichen Feuchtigkeitsansprüchen (`PS-PL-006`, `PS-PL-008`, `PS-PL-010`, `PS-PL-011`).
 - **Düngerbibliothek, Pflegeprotokoll & Sammelaktionen:** Wiederverwendbare Düngerbibliothek (Flüssig-/Langzeitdünger, optional NPK & Wirkungsdauer), Gießen, Düngen, Umtopfen (inkl. vorgedüngtem Substrat), Rückschnitt, freie Notizen, rückwirkende Korrektur, nicht-destruktives Storno sowie atomare Sammelaktionen mit Vorschau und individuellen Abweichungen (`PS-CA-001` bis `PS-CA-013`).
 - **Manuelle Feuchtigkeitskontrollen & optionale Sensorik:** Pflanzenabhängige manuelle Kontrollen (z. B. Orchidee in Rinde), eigenständige Sensorverwaltung über `(SourceSystem, ExternalDeviceId)`, historisierte Zuordnungen/Sensortausch, versionierte Kalibrierungen unter Rohwerterhalt, Aktualitäts-/Erreichbarkeitsüberwachung, Aufbewahrungs-Pruning und ein versionierter, per `X-Api-Key` abgesicherter HTTP-JSON-Ingest-Endpunkt (`PS-SE-001` bis `PS-SE-013`, [ADR 0006](docs/adr/0006-sensor-interoperability-and-ingest-contract.md)).
+- **Empfehlungen, vorsichtige Lernlogik, Aufgaben & Benachrichtigungen:** Vorsichtig adaptive Kontrollintervalle mit biologischen Schutzgrenzen (abschaltbar pro Pflanze), priorisierte Aufgabenliste (`Kritisch`, `Pflege empfohlen`, `Kontrolle`, `Information`), Verschieben/Wiedervorlage ohne erfundene Pflegeereignisse, In-App-Benachrichtigungszentrum, konfigurierbare tägliche Zusammenfassung, optionale kritische Sofortmeldungen, Deduplizierung, SSRF-gehärteter Webhook-Kanal und serverseitiger Scheduler ohne offenen Browser-Tab (`PS-RE-001` bis `PS-RE-012`, `PS-NT-001` bis `PS-NT-009`).
 - **Defensive Zustandsbewertung im Backend:** Sensorlose Pflanzen ohne aktuelle Kontrolle oder mit veralteten/unplausiblen Sensordaten zeigen explizit „Unbekannt“ / „Feuchtigkeit prüfen“ statt erfundener Feuchte-Prozentwerte (`PS-SE-001`, `PS-SE-010`, `PS-SE-013`, `PS-UI-008`).
 - **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material mit lokal gebündelten Icons, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
 
 ### Geplante V1.0-Meilensteine (Roadmap)
-- Serverseitige Empfehlungs-/Lernlogik, Aufgaben-Wiedervorlage & Benachrichtigungen (Meilenstein 5)
 - Chronologische Fotogalerie, Originalerhalt, Vorschaubilder & Zwei-Bilder-Vergleich (Meilenstein 6)
 - Konsistente Komplettbackups (DB + Fotos + Manifest), Restore & Sicherheits-Hardening (Meilenstein 7)
 

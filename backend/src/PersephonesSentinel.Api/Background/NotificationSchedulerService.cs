@@ -26,13 +26,17 @@ public sealed class NotificationSchedulerService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var enabled = _configuration.GetValue("Sentinel:Notifications:SchedulerEnabled", true);
+        var rawEnabled = _configuration["Sentinel:Notifications:SchedulerEnabled"];
+        var enabled = string.IsNullOrWhiteSpace(rawEnabled)
+            || !bool.TryParse(rawEnabled, out var parsed)
+            || parsed;
+
         if (!enabled)
         {
             return;
         }
 
-        // Brief initial delay so startup migrations complete cleanly.
+        // Brief initial delay after startup before the first scheduled evaluation.
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
@@ -43,7 +47,7 @@ public sealed class NotificationSchedulerService : BackgroundService
         }
 
         using var timer = new PeriodicTimer(PollInterval);
-        do
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
@@ -57,6 +61,11 @@ public sealed class NotificationSchedulerService : BackgroundService
                         result.CreatedCount,
                         result.SuppressedDuplicateCount);
                 }
+
+                if (!await timer.WaitForNextTickAsync(stoppingToken))
+                {
+                    break;
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -65,8 +74,18 @@ public sealed class NotificationSchedulerService : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Fehler beim Ausführen des Benachrichtigungs-Schedulers.");
+                try
+                {
+                    if (!await timer.WaitForNextTickAsync(stoppingToken))
+                    {
+                        break;
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
         }
-        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

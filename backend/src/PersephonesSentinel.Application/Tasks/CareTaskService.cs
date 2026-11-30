@@ -1,4 +1,5 @@
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Domain.Entities;
 using PersephonesSentinel.Domain.Enums;
 using PersephonesSentinel.Domain.Exceptions;
@@ -58,15 +59,15 @@ public sealed class CareTaskService
         var recentChecksByTarget = await _manualCheckRepository.GetRecentForTargetsAsync(
             plantIds,
             containerIds,
-            nowUtc.AddDays(-90),
+            nowUtc.AddDays(-CareTaskEvaluator.AdaptiveHistoryWindowDays),
             cancellationToken);
         var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
             plantIds,
             containerIds,
             cancellationToken);
-        var allSnoozes = await _snoozeRepository.ListAllAsync(cancellationToken);
+        var activeSnoozes = await _snoozeRepository.ListActiveAsync(nowUtc, cancellationToken);
 
-        var snoozesByPlant = allSnoozes
+        var snoozesByPlant = activeSnoozes
             .GroupBy(s => s.PlantId)
             .ToDictionary(
                 g => g.Key,
@@ -81,9 +82,9 @@ public sealed class CareTaskService
                 ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
                 : null;
 
-            var latestCheck = ResolveLatestManualCheck(plant, latestChecks);
-            var recentChecks = ResolveRecentManualChecks(plant, recentChecksByTarget);
-            var activeSensor = ResolveActiveSensor(plant, activeSensors);
+            var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
+            var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
+            var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
             var assessment = PlantCareEvaluator.Evaluate(
                 new PlantEvaluationContext(plant, nowUtc, conflict, latestCheck, activeSensor, recentChecks));
 
@@ -167,86 +168,16 @@ public sealed class CareTaskService
         CareTaskCategory category,
         CancellationToken cancellationToken)
     {
+        if (plantId == Guid.Empty)
+        {
+            throw new DomainValidationException("Eine gültige Pflanzen-ID ist erforderlich.");
+        }
+
+        if (!Enum.IsDefined(category))
+        {
+            throw new DomainValidationException("Ungültige Aufgabenkategorie.");
+        }
+
         await _snoozeRepository.DeleteAsync(plantId, category, cancellationToken);
-    }
-
-    private static ManualCheck? ResolveLatestManualCheck(
-        Plant plant,
-        IReadOnlyDictionary<Guid, ManualCheck> byTargetId)
-    {
-        byTargetId.TryGetValue(plant.Id, out var plantCheck);
-        ManualCheck? containerCheck = null;
-        if (plant.ContainerId.HasValue)
-        {
-            byTargetId.TryGetValue(plant.ContainerId.Value, out containerCheck);
-        }
-
-        if (plantCheck is null)
-        {
-            return containerCheck;
-        }
-
-        if (containerCheck is null)
-        {
-            return plantCheck;
-        }
-
-        if (plantCheck.ObservedAtUtc != containerCheck.ObservedAtUtc)
-        {
-            return plantCheck.ObservedAtUtc > containerCheck.ObservedAtUtc ? plantCheck : containerCheck;
-        }
-
-        return plantCheck.RecordedAtUtc >= containerCheck.RecordedAtUtc ? plantCheck : containerCheck;
-    }
-
-    private static IReadOnlyList<ManualCheck> ResolveRecentManualChecks(
-        Plant plant,
-        IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>> byTargetId)
-    {
-        byTargetId.TryGetValue(plant.Id, out var plantChecks);
-        IReadOnlyList<ManualCheck>? containerChecks = null;
-        if (plant.ContainerId.HasValue)
-        {
-            byTargetId.TryGetValue(plant.ContainerId.Value, out containerChecks);
-        }
-
-        if (plantChecks is null && containerChecks is null)
-        {
-            return [];
-        }
-
-        if (plantChecks is null)
-        {
-            return containerChecks!;
-        }
-
-        if (containerChecks is null)
-        {
-            return plantChecks;
-        }
-
-        return plantChecks
-            .Concat(containerChecks)
-            .OrderByDescending(c => c.ObservedAtUtc)
-            .ThenByDescending(c => c.RecordedAtUtc)
-            .Take(10)
-            .ToList();
-    }
-
-    private static ActiveSensorSnapshot? ResolveActiveSensor(
-        Plant plant,
-        IReadOnlyDictionary<Guid, ActiveSensorSnapshot> byTargetId)
-    {
-        if (byTargetId.TryGetValue(plant.Id, out var plantSensor))
-        {
-            return plantSensor;
-        }
-
-        if (plant.ContainerId.HasValue && byTargetId.TryGetValue(plant.ContainerId.Value, out var containerSensor))
-        {
-            return containerSensor;
-        }
-
-        return null;
     }
 }

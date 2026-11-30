@@ -71,6 +71,7 @@ public sealed class PlantsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/profile-override")]
+    [RequestSizeLimit(64 * 1024)]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
