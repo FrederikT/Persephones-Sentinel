@@ -150,6 +150,36 @@ public sealed class Milestone2ApiTests : IAsyncLifetime
         Assert.Equal(5, reloadedB!.Assessment.EffectiveProfile.CheckIntervalDays);
         Assert.False(reloadedB.Assessment.EffectiveProfile.IsCheckIntervalOverridden);
 
+        // Re-import catalog update for Monstera deliciosa -> Plant A keeps override, Plant B gets new catalog value (PS-PF-009)
+        var reimportResp = await _client.PostAsJsonAsync(
+            "/api/v1/species-profiles/import",
+            new ImportSpeciesProfilesRequest([
+                new ImportSpeciesProfileItem(
+                    BotanicalName: "monstera deliciosa",
+                    CommonNameDe: "Fensterblatt",
+                    MoisturePreference: MoisturePreference.LightlyMoist,
+                    RecommendedCheckIntervalDays: 6,
+                    RecommendedCheckMethod: "Aktualisierte Fingerprobe",
+                    PreferredSubstrateType: SubstrateType.AroidMix,
+                    FertilizingGuidance: "Aktualisierter Düngehinweis",
+                    SeasonalGrowthNotes: "Frühjahr bis Herbst",
+                    DataSource: null,
+                    SourceUpdatedAtUtc: DateTimeOffset.UtcNow,
+                    UncertaintyNotes: null)
+            ]),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, reimportResp.StatusCode);
+        var reimportResult = await reimportResp.Content.ReadFromJsonAsync<ImportSpeciesProfilesResult>(JsonOptions);
+        Assert.Equal(0, reimportResult!.CreatedCount);
+        Assert.Equal(1, reimportResult.UpdatedCount);
+        Assert.Equal("external-import", reimportResult.Profiles[0].DataSource);
+
+        var afterReimportA = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantA.Id}", JsonOptions);
+        var afterReimportB = await _client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantB.Id}", JsonOptions);
+        Assert.Equal(9, afterReimportA!.Assessment.EffectiveProfile.CheckIntervalDays);
+        Assert.Equal(MoisturePreference.DryBetweenWaterings, afterReimportA.Assessment.EffectiveProfile.MoisturePreference);
+        Assert.Equal(6, afterReimportB!.Assessment.EffectiveProfile.CheckIntervalDays);
+
         // Update location of Plant A -> LocationHistory records change (PS-PL-006)
         var moveResp = await _client.PutAsJsonAsync(
             $"/api/v1/plants/{plantA.Id}",
@@ -223,5 +253,32 @@ public sealed class Milestone2ApiTests : IAsyncLifetime
             $"/api/v1/containers/{container.Id}", JsonOptions);
         Assert.True(reloadedContainer!.Conflict.HasConflict);
         Assert.Equal(2, reloadedContainer.Plants.Count);
+    }
+
+    [Fact]
+    public async Task SpeciesImport_DuplicateCaseVariantsAndInvalidPayloads_HandledCleanly_PS_PF_003()
+    {
+        // Duplicate botanicalName with different casing in the same batch must deduplicate cleanly (no 500)
+        var duplicateBatch = new ImportSpeciesProfilesRequest([
+            new ImportSpeciesProfileItem("Ficus lyrata", "Geigenfeige", MoisturePreference.LightlyMoist, 5, null, null, null, null, "  ", null, null),
+            new ImportSpeciesProfileItem("ficus lyrata", "Geigenfeige (aktualisiert)", MoisturePreference.LightlyMoist, 7, null, null, null, null, null, null, null)
+        ]);
+
+        var resp = await _client.PostAsJsonAsync("/api/v1/species-profiles/import", duplicateBatch, JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        var result = await resp.Content.ReadFromJsonAsync<ImportSpeciesProfilesResult>(JsonOptions);
+        Assert.Equal(1, result!.CreatedCount);
+        Assert.Single(result.Profiles);
+        Assert.Equal(7, result.Profiles[0].RecommendedCheckIntervalDays);
+        Assert.Equal("external-import", result.Profiles[0].DataSource);
+
+        // Invalid integer enum value must be rejected with 400
+        var invalidEnumContent = new StringContent(
+            """{"nickname":"BadEnum","substrateType":99}""",
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var badEnumResp = await _client.PostAsync("/api/v1/plants", invalidEnumContent);
+        Assert.Equal(HttpStatusCode.BadRequest, badEnumResp.StatusCode);
     }
 }

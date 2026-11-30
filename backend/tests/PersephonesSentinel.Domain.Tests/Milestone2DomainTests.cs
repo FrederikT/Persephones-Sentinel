@@ -93,5 +93,73 @@ public sealed class Milestone2DomainTests
         Assert.Contains("Stachel", conflict.ConflictSummary);
         Assert.Contains("Frieda", conflict.ConflictSummary);
         Assert.Equal(2, conflict.ConflictingPreferences.Count);
+
+        // Archiving one conflicting member resolves the conflict
+        cactus.Archive(FixedNow.AddDays(1));
+        var afterArchive = PlantCareEvaluator.EvaluateContainerConflicts(container);
+        Assert.False(afterArchive.HasConflict);
+    }
+
+    [Fact]
+    public void DormantGrowthPhase_OverridesSpeciesFertilizingGuidanceWithRestWarning_PS_PF_006()
+    {
+        var profile = SpeciesProfile.Create(
+            "Spathiphyllum wallisii",
+            "Einblatt",
+            MoisturePreference.ConsistentlyMoist,
+            4,
+            "Substrat prüfen",
+            SubstrateType.UniversalPottingMix,
+            "In der Wachstumsphase regelmäßig düngen.",
+            "Wachstum Frühjahr bis Herbst",
+            "local-curated",
+            FixedNow,
+            null,
+            FixedNow);
+
+        var plant = Plant.Create("Frieda", null, null, "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, FixedNow, profile.Id);
+        typeof(Plant).GetProperty(nameof(Plant.SpeciesProfile))!.SetValue(plant, profile);
+        plant.SetProfileOverride(null, null, null, null, GrowthPhase.Dormant, null, FixedNow);
+
+        var effective = PlantCareEvaluator.ResolveEffectiveProfile(plant);
+
+        Assert.Contains("Ruhephase aktiv", effective.FertilizingGuidance);
+        Assert.Equal("Wachstum Frühjahr bis Herbst", effective.SeasonalGrowthNotes);
+    }
+
+    [Fact]
+    public void InvalidEnumValues_ThrowDomainValidationException()
+    {
+        Assert.Throws<Domain.Exceptions.DomainValidationException>(() =>
+            Plant.Create("Test", null, null, null, (SubstrateType)99, null, null, FixedNow));
+
+        var plant = Plant.Create("Test", null, null, null, SubstrateType.Unknown, null, null, FixedNow);
+        Assert.Throws<Domain.Exceptions.DomainValidationException>(() =>
+            plant.SetProfileOverride((MoisturePreference)99, null, null, null, GrowthPhase.Unknown, null, FixedNow));
+    }
+
+    [Fact]
+    public void SpeciesProfile_UpdateFromImport_ValidatesDataSourceLengthAndDefaultsToExternalImport_PS_PF_008()
+    {
+        var profile = SpeciesProfile.Create(
+            "Ficus lyrata",
+            "Geigenfeige",
+            MoisturePreference.LightlyMoist,
+            5,
+            null,
+            null,
+            null,
+            null,
+            "local-curated",
+            FixedNow,
+            null,
+            FixedNow);
+
+        profile.UpdateFromImport("Geigenfeige", MoisturePreference.LightlyMoist, 6, null, null, null, null, "   ", FixedNow, null, FixedNow);
+        Assert.Equal("external-import", profile.DataSource);
+
+        var tooLongSource = new string('x', SpeciesProfile.MaxSourceLength + 1);
+        Assert.Throws<Domain.Exceptions.DomainValidationException>(() =>
+            profile.UpdateFromImport("Geigenfeige", MoisturePreference.LightlyMoist, 6, null, null, null, null, tooLongSource, FixedNow, null, FixedNow));
     }
 }
