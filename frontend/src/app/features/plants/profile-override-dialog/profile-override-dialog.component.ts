@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -27,7 +28,8 @@ export interface ProfileOverrideDialogData {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatButtonModule
+    MatButtonModule,
+    MatCheckboxModule
   ],
   template: `
     <h2 mat-dialog-title>Individuelle Profilanpassung</h2>
@@ -74,6 +76,10 @@ export interface ProfileOverrideDialogData {
           <mat-label>Eigener Düngehinweis (optional)</mat-label>
           <textarea matInput formControlName="fertilizingGuidanceOverride" rows="2" maxlength="2000"></textarea>
         </mat-form-field>
+
+        <mat-checkbox formControlName="adaptiveIntervalEnabled">
+          Vorsichtig adaptive Kontrollintervalle aktivieren (mit biologischen Schutzgrenzen)
+        </mat-checkbox>
 
         <mat-form-field appearance="outline">
           <mat-label>Notiz zur Anpassung (optional)</mat-label>
@@ -127,6 +133,7 @@ export class ProfileOverrideDialogComponent {
     ],
     checkMethodOverride: [this.data.plant.profileOverride?.checkMethodOverride ?? ''],
     fertilizingGuidanceOverride: [this.data.plant.profileOverride?.fertilizingGuidanceOverride ?? ''],
+    adaptiveIntervalEnabled: [this.data.plant.profileOverride?.adaptiveIntervalEnabled ?? true],
     customNotes: [this.data.plant.profileOverride?.customNotes ?? '']
   });
 
@@ -150,7 +157,8 @@ export class ProfileOverrideDialogComponent {
       checkMethodOverride: raw.checkMethodOverride?.trim() || null,
       fertilizingGuidanceOverride: raw.fertilizingGuidanceOverride?.trim() || null,
       growthPhaseOverride: raw.growthPhaseOverride ?? 'Unknown',
-      customNotes: raw.customNotes?.trim() || null
+      customNotes: raw.customNotes?.trim() || null,
+      adaptiveIntervalEnabled: raw.adaptiveIntervalEnabled ?? true
     });
   }
 }

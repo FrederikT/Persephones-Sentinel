@@ -38,6 +38,12 @@ export const routes: Routes = [
     title: "Optionale Sensoren – Persephone's Sentinel"
   },
   {
+    path: 'tasks',
+    loadComponent: () =>
+      import('./features/tasks/task-center.component').then((m) => m.TaskCenterComponent),
+    title: "Aufgaben & Benachrichtigungen – Persephone's Sentinel"
+  },
+  {
     path: '**',
     redirectTo: ''
   }

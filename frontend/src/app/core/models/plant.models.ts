@@ -56,6 +56,91 @@ export type MeasurementValueKind = 'Raw' | 'Calibrated' | 'Physical';
 
 export type MeasurementQuality = 'Valid' | 'Suspect' | 'OutOfRange';
 
+export type TaskPriority = 'Info' | 'Check' | 'CareRecommended' | 'Critical';
+
+export type CareTaskCategory =
+  | 'CheckMoisture'
+  | 'Water'
+  | 'HoldWateringWarning'
+  | 'FertilizeCheck'
+  | 'ContainerConflict'
+  | 'SensorAlert';
+
+export type NotificationType = 'DailySummary' | 'CriticalAlert';
+
+export interface AdaptiveIntervalInfo {
+  baseIntervalDays: number;
+  effectiveIntervalDays: number;
+  isEnabled: boolean;
+  wasAdjusted: boolean;
+  blockedByGuardrail: boolean;
+  explanation: string | null;
+}
+
+export interface CareTask {
+  plantId: string;
+  plantLabel: string;
+  locationName: string | null;
+  category: CareTaskCategory;
+  priority: TaskPriority;
+  title: string;
+  reason: string;
+  dataBasisLabel: string;
+  resolvingActionHint: string;
+  isSnoozed: boolean;
+  snoozedUntilUtc: string | null;
+  snoozeReason: string | null;
+}
+
+export interface SnoozeCareTaskRequest {
+  plantId: string;
+  category: CareTaskCategory;
+  snoozedUntilUtc: string;
+  reason: string | null;
+}
+
+export interface NotificationPreference {
+  dailySummaryEnabled: boolean;
+  dailySummaryHourLocal: number;
+  timeZoneId: string;
+  criticalAlertsEnabled: boolean;
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  minRepeatIntervalHours: number;
+  updatedAtUtc: string;
+}
+
+export interface UpdateNotificationPreferenceRequest {
+  dailySummaryEnabled: boolean;
+  dailySummaryHourLocal: number;
+  timeZoneId: string;
+  criticalAlertsEnabled: boolean;
+  webhookEnabled: boolean;
+  webhookUrl: string | null;
+  minRepeatIntervalHours: number;
+}
+
+export interface NotificationRecord {
+  id: string;
+  type: NotificationType;
+  priority: TaskPriority;
+  plantId: string | null;
+  category: CareTaskCategory | null;
+  title: string;
+  message: string;
+  createdAtUtc: string;
+  isRead: boolean;
+  readAtUtc: string | null;
+  deliveredViaWebhook: boolean;
+  deliveryError: string | null;
+}
+
+export interface NotificationDispatchResult {
+  createdCount: number;
+  suppressedDuplicateCount: number;
+  createdNotifications: NotificationRecord[];
+}
+
 export interface ManualCheck {
   id: string;
   plantId: string | null;
@@ -322,6 +407,7 @@ export interface PlantProfileOverride {
   growthPhaseOverride: GrowthPhase;
   customNotes: string | null;
   updatedAtUtc: string;
+  adaptiveIntervalEnabled: boolean;
 }
 
 export interface UpdatePlantProfileOverrideRequest {
@@ -331,6 +417,7 @@ export interface UpdatePlantProfileOverrideRequest {
   fertilizingGuidanceOverride: string | null;
   growthPhaseOverride: GrowthPhase;
   customNotes: string | null;
+  adaptiveIntervalEnabled: boolean;
 }
 
 export interface LocationHistoryEntry {
@@ -361,6 +448,7 @@ export interface PlantCareAssessment {
   latestMoistureUnit: string | null;
   isSensorCalibrated: boolean;
   sensorSuitabilityWarning: string | null;
+  adaptiveInterval: AdaptiveIntervalInfo | null;
 }
 
 export interface CareEvent {
@@ -594,5 +682,18 @@ export function formatMoistureDataSourceLabel(source: MoistureDataSource): strin
       return 'Bodenfeuchtesensor';
     default:
       return 'Keine aktuelle Messung';
+  }
+}
+
+export function formatTaskPriorityLabel(priority: TaskPriority): string {
+  switch (priority) {
+    case 'Critical':
+      return 'Kritisch';
+    case 'CareRecommended':
+      return 'Pflege empfohlen';
+    case 'Check':
+      return 'Kontrolle';
+    default:
+      return 'Information';
   }
 }

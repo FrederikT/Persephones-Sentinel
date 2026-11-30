@@ -1,0 +1,574 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { RouterLink } from '@angular/router';
+import {
+  CareTask,
+  NotificationRecord,
+  formatTaskPriorityLabel
+} from '../../core/models/plant.models';
+import { PlantApiService } from '../../core/services/plant-api.service';
+
+@Component({
+  selector: 'ps-task-center',
+  standalone: true,
+  imports: [
+    DatePipe,
+    RouterLink,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1>Aufgaben & Benachrichtigungen</h1>
+        <p class="ps-muted">
+          Alle Pflegeaufgaben und Prioritäten werden serverseitig berechnet. Verschieben ändert nur die Wiedervorlage – es werden keine Pflegeereignisse erfunden.
+        </p>
+      </div>
+      <div class="ps-head-actions">
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="dispatchSummary()">
+          <mat-icon>summarize</mat-icon>
+          Tageszusammenfassung erstellen
+        </button>
+      </div>
+    </section>
+
+    <div class="ps-task-layout">
+      <section class="ps-card ps-section">
+        <div class="ps-section-head">
+          <h2>Priorisierte Aufgaben ({{ tasks().length }})</h2>
+          <mat-checkbox [checked]="showSnoozed()" (change)="toggleShowSnoozed($event.checked)">
+            Verschobene anzeigen
+          </mat-checkbox>
+        </div>
+
+        @if (loading()) {
+          <div class="ps-loading">
+            <mat-spinner diameter="32" />
+            <span>Aufgaben werden geladen…</span>
+          </div>
+        } @else if (tasks().length === 0) {
+          <p class="ps-muted">Aktuell stehen keine offenen Aufgaben an.</p>
+        } @else {
+          <div class="ps-task-list">
+            @for (task of tasks(); track task.plantId + ':' + task.category) {
+              <article class="ps-task-card" [class.ps-task-card--snoozed]="task.isSnoozed">
+                <div class="ps-task-card__head">
+                  <div>
+                    <a [routerLink]="['/plants', task.plantId]" class="ps-task-card__plant">
+                      {{ task.plantLabel }}
+                    </a>
+                    @if (task.locationName) {
+                      <span class="ps-muted ps-small"> · {{ task.locationName }}</span>
+                    }
+                    <div class="ps-task-card__title">{{ task.title }}</div>
+                  </div>
+                  <span
+                    class="ps-badge"
+                    [class.ps-badge--conflict]="task.priority === 'Critical'"
+                    [class.ps-badge--check]="task.priority === 'CareRecommended' || task.priority === 'Check'"
+                    [class.ps-badge--unknown]="task.priority === 'Info'">
+                    {{ formatPriority(task.priority) }}
+                  </span>
+                </div>
+
+                <p class="ps-task-card__reason">
+                  <strong>{{ task.dataBasisLabel }}:</strong> {{ task.reason }}
+                </p>
+                <p class="ps-muted ps-small">{{ task.resolvingActionHint }}</p>
+
+                <div class="ps-task-card__actions">
+                  <a mat-stroked-button [routerLink]="['/plants', task.plantId]">Zur Pflanze</a>
+
+                  @if (task.isSnoozed) {
+                    <span class="ps-muted ps-small">
+                      Verschoben bis {{ task.snoozedUntilUtc | date: 'dd.MM.yyyy, HH:mm' }}
+                    </span>
+                    <button mat-button type="button" [disabled]="busy()" (click)="clearSnooze(task)">
+                      Wieder aktivieren
+                    </button>
+                  } @else {
+                    <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 1)">
+                      +1 Tag
+                    </button>
+                    <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 3)">
+                      +3 Tage
+                    </button>
+                    <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 7)">
+                      +7 Tage
+                    </button>
+                  }
+                </div>
+              </article>
+            }
+          </div>
+        }
+      </section>
+
+      <div class="ps-side-col">
+        <section class="ps-card ps-section">
+          <div class="ps-section-head">
+            <h2>Benachrichtigungen ({{ notifications().length }})</h2>
+            @if (notifications().length > 0) {
+              <button mat-button type="button" [disabled]="busy()" (click)="markAllRead()">
+                Alle gelesen
+              </button>
+            }
+          </div>
+
+          @if (notifications().length === 0) {
+            <p class="ps-muted ps-small">Noch keine Benachrichtigungen vorhanden.</p>
+          } @else {
+            <ul class="ps-notif-list">
+              @for (n of notifications(); track n.id) {
+                <li [class.ps-notif-item--unread]="!n.isRead">
+                  <div class="ps-notif-item__head">
+                    <strong>{{ n.title }}</strong>
+                    <span class="ps-muted ps-small">{{ n.createdAtUtc | date: 'dd.MM., HH:mm' }}</span>
+                  </div>
+                  <p class="ps-notif-item__msg">{{ n.message }}</p>
+                  @if (n.deliveryError) {
+                    <p class="ps-inline-error">Webhook-Hinweis: {{ n.deliveryError }}</p>
+                  }
+                  @if (!n.isRead) {
+                    <button mat-button type="button" [disabled]="busy()" (click)="markRead(n.id)">
+                      Als gelesen markieren
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+
+        <section class="ps-card ps-section">
+          <h2>Benachrichtigungseinstellungen</h2>
+          <form [formGroup]="prefForm" (ngSubmit)="savePreferences()" class="ps-pref-form">
+            <mat-checkbox formControlName="dailySummaryEnabled">
+              Tägliche Pflegezusammenfassung aktivieren
+            </mat-checkbox>
+
+            <div class="ps-two-col">
+              <mat-form-field appearance="outline">
+                <mat-label>Uhrzeit (0–23 Uhr)</mat-label>
+                <input matInput type="number" min="0" max="23" formControlName="dailySummaryHourLocal" />
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Zeitzone (IANA / System)</mat-label>
+                <input matInput formControlName="timeZoneId" placeholder="z. B. UTC oder Europe/Berlin" />
+              </mat-form-field>
+            </div>
+
+            <mat-checkbox formControlName="criticalAlertsEnabled">
+              Kritische Sofortmeldungen aktivieren (optional, Opt-in)
+            </mat-checkbox>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Mindestabstand gegen Meldungsschleifen (Std., 1–168)</mat-label>
+              <input matInput type="number" min="1" max="168" formControlName="minRepeatIntervalHours" />
+            </mat-form-field>
+
+            <mat-checkbox formControlName="webhookEnabled">
+              Optionalen Webhook-Kanal nutzen (z. B. ntfy / Gotify)
+            </mat-checkbox>
+
+            @if (prefForm.controls.webhookEnabled.value) {
+              <mat-form-field appearance="outline">
+                <mat-label>Webhook-URL (https:// oder lokales http://)</mat-label>
+                <input matInput formControlName="webhookUrl" placeholder="https://notify.example.local/sentinel" />
+              </mat-form-field>
+            }
+
+            <button mat-flat-button color="primary" type="submit" [disabled]="prefForm.invalid || busy()">
+              Einstellungen speichern
+            </button>
+          </form>
+        </section>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .ps-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      h1 {
+        margin: 0 0 0.35rem;
+      }
+    }
+
+    .ps-muted {
+      color: var(--ps-text-muted);
+      margin: 0;
+    }
+
+    .ps-small {
+      font-size: 0.84rem;
+    }
+
+    .ps-inline-error {
+      margin: 0.25rem 0 0;
+      font-size: 0.82rem;
+      color: var(--ps-danger-fg);
+    }
+
+    .ps-task-layout {
+      display: grid;
+      grid-template-columns: minmax(320px, 1.35fr) minmax(280px, 1fr);
+      gap: 1rem;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .ps-task-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ps-side-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .ps-section {
+      padding: 1.15rem;
+      h2 {
+        margin: 0;
+        font-size: 1.1rem;
+      }
+    }
+
+    .ps-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .ps-loading {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 1rem 0;
+    }
+
+    .ps-task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .ps-task-card {
+      border: 1px solid var(--ps-border);
+      border-radius: 10px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .ps-task-card--snoozed {
+      opacity: 0.72;
+      background: var(--ps-surface-subtle);
+    }
+
+    .ps-task-card__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .ps-task-card__plant {
+      font-weight: 700;
+      color: var(--ps-brand);
+      text-decoration: none;
+    }
+
+    .ps-task-card__title {
+      font-weight: 600;
+      margin-top: 0.15rem;
+    }
+
+    .ps-task-card__reason {
+      margin: 0.15rem 0 0;
+      font-size: 0.9rem;
+    }
+
+    .ps-task-card__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 0.35rem;
+    }
+
+    .ps-notif-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+
+      li {
+        border: 1px solid var(--ps-border);
+        border-radius: 8px;
+        padding: 0.7rem;
+      }
+    }
+
+    .ps-notif-item--unread {
+      border-color: var(--ps-brand);
+      background: var(--ps-surface-subtle);
+    }
+
+    .ps-notif-item__head {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .ps-notif-item__msg {
+      margin: 0.35rem 0 0;
+      font-size: 0.85rem;
+      white-space: pre-line;
+    }
+
+    .ps-pref-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-top: 0.75rem;
+    }
+
+    .ps-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6rem;
+    }
+  `]
+})
+export class TaskCenterComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly fb = inject(FormBuilder);
+  private readonly snackBar = inject(MatSnackBar);
+
+  readonly tasks = signal<CareTask[]>([]);
+  readonly notifications = signal<NotificationRecord[]>([]);
+  readonly showSnoozed = signal<boolean>(true);
+  readonly loading = signal<boolean>(true);
+  readonly busy = signal<boolean>(false);
+
+  readonly formatPriority = formatTaskPriorityLabel;
+
+  readonly prefForm = this.fb.nonNullable.group({
+    dailySummaryEnabled: [true],
+    dailySummaryHourLocal: [8, [Validators.required, Validators.min(0), Validators.max(23)]],
+    timeZoneId: ['UTC', [Validators.required, Validators.maxLength(64)]],
+    criticalAlertsEnabled: [false],
+    webhookEnabled: [false],
+    webhookUrl: ['', Validators.maxLength(500)],
+    minRepeatIntervalHours: [24, [Validators.required, Validators.min(1), Validators.max(168)]]
+  });
+
+  ngOnInit(): void {
+    this.loadTasks();
+    this.loadNotifications();
+    this.loadPreferences();
+  }
+
+  toggleShowSnoozed(checked: boolean): void {
+    this.showSnoozed.set(checked);
+    this.loadTasks();
+  }
+
+  loadTasks(): void {
+    this.loading.set(true);
+    this.api.listTasks(this.showSnoozed()).subscribe({
+      next: (list) => {
+        this.tasks.set(list);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.loading.set(false);
+        this.snackBar.open('Aufgaben konnten nicht geladen werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  loadNotifications(): void {
+    this.api.listNotifications(false, 30).subscribe({
+      next: (list) => this.notifications.set(list)
+    });
+  }
+
+  loadPreferences(): void {
+    this.api.getNotificationPreferences().subscribe({
+      next: (pref) => {
+        this.prefForm.reset({
+          dailySummaryEnabled: pref.dailySummaryEnabled,
+          dailySummaryHourLocal: pref.dailySummaryHourLocal,
+          timeZoneId: pref.timeZoneId,
+          criticalAlertsEnabled: pref.criticalAlertsEnabled,
+          webhookEnabled: pref.webhookEnabled,
+          webhookUrl: pref.webhookUrl ?? '',
+          minRepeatIntervalHours: pref.minRepeatIntervalHours
+        });
+      }
+    });
+  }
+
+  snooze(task: CareTask, days: number): void {
+    if (this.busy()) {
+      return;
+    }
+
+    const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    this.busy.set(true);
+    this.api
+      .snoozeTask({
+        plantId: task.plantId,
+        category: task.category,
+        snoozedUntilUtc: until,
+        reason: `Um ${days} Tag(e) verschoben`
+      })
+      .subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.snackBar.open(`Aufgabe um ${days} Tag(e) verschoben (kein Pflegeeintrag erzeugt).`, 'OK', { duration: 3500 });
+          this.loadTasks();
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Verschieben fehlgeschlagen.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+
+  clearSnooze(task: CareTask): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.clearTaskSnooze(task.plantId, task.category).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.snackBar.open('Wiedervorlage aufgehoben.', 'OK', { duration: 3000 });
+        this.loadTasks();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Wiedervorlage konnte nicht aufgehoben werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  markRead(id: string): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.markNotificationRead(id).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.loadNotifications();
+      },
+      error: () => this.busy.set(false)
+    });
+  }
+
+  markAllRead(): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.markAllNotificationsRead().subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.snackBar.open('Alle Benachrichtigungen als gelesen markiert.', 'OK', { duration: 3000 });
+        this.loadNotifications();
+      },
+      error: () => this.busy.set(false)
+    });
+  }
+
+  dispatchSummary(): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.dispatchNotificationSummary(true).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        const msg =
+          res.createdCount > 0
+            ? `${res.createdCount} Benachrichtigung(en) erstellt.`
+            : 'Für heute liegt bereits eine Zusammenfassung vor (Duplikat unterdrückt).';
+        this.snackBar.open(msg, 'OK', { duration: 4000 });
+        this.loadNotifications();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Zusammenfassung konnte nicht erstellt werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  savePreferences(): void {
+    if (this.prefForm.invalid || this.busy()) {
+      return;
+    }
+
+    const v = this.prefForm.getRawValue();
+    this.busy.set(true);
+    this.api
+      .updateNotificationPreferences({
+        dailySummaryEnabled: v.dailySummaryEnabled,
+        dailySummaryHourLocal: Number(v.dailySummaryHourLocal),
+        timeZoneId: v.timeZoneId.trim() || 'UTC',
+        criticalAlertsEnabled: v.criticalAlertsEnabled,
+        webhookEnabled: v.webhookEnabled,
+        webhookUrl: v.webhookUrl.trim() || null,
+        minRepeatIntervalHours: Number(v.minRepeatIntervalHours)
+      })
+      .subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.snackBar.open('Benachrichtigungseinstellungen gespeichert.', 'OK', { duration: 3000 });
+        },
+        error: (err) => {
+          this.busy.set(false);
+          const detail = err?.error?.detail ?? 'Einstellungen konnten nicht gespeichert werden.';
+          this.snackBar.open(detail, 'OK', { duration: 4500 });
+        }
+      });
+  }
+}

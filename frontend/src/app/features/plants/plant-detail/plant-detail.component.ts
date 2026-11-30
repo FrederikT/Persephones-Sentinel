@@ -123,6 +123,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               }
             </p>
           }
+          @if (p.assessment.adaptiveInterval?.explanation; as adaptiveHint) {
+            <p class="ps-assessment-box__hint">
+              <mat-icon aria-hidden="true">auto_graph</mat-icon>
+              {{ adaptiveHint }}
+            </p>
+          }
         </div>
 
         <div class="ps-detail-actions">

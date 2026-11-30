@@ -6,6 +6,8 @@ import {
   BulkCareEventsRequest,
   BulkCareEventsResult,
   CareEvent,
+  CareTask,
+  CareTaskCategory,
   CreateCareEventRequest,
   CreateSensorCalibrationRequest,
   CreateSensorRequest,
@@ -13,6 +15,9 @@ import {
   ImportSpeciesProfileItem,
   ImportSpeciesProfilesResult,
   ManualCheck,
+  NotificationDispatchResult,
+  NotificationPreference,
+  NotificationRecord,
   PlantContainer,
   PlantDetail,
   PlantSummary,
@@ -21,8 +26,10 @@ import {
   SensorDetail,
   SensorMeasurement,
   SensorSummary,
+  SnoozeCareTaskRequest,
   SpeciesProfile,
   UpdateCareEventRequest,
+  UpdateNotificationPreferenceRequest,
   UpdatePlantProfileOverrideRequest,
   UpsertContainerRequest,
   UpsertFertilizerRequest,
@@ -208,6 +215,58 @@ export class PlantApiService {
     const params = new HttpParams().set('limit', String(limit));
     return this.http.get<SensorMeasurement[]>(
       `/api/v1/sensors/${encodeURIComponent(sensorId)}/measurements`,
+      { params }
+    );
+  }
+
+  listTasks(includeSnoozed = true): Observable<CareTask[]> {
+    const params = new HttpParams().set('includeSnoozed', String(includeSnoozed));
+    return this.http.get<CareTask[]>('/api/v1/tasks', { params });
+  }
+
+  snoozeTask(request: SnoozeCareTaskRequest): Observable<unknown> {
+    return this.http.post('/api/v1/tasks/snooze', request);
+  }
+
+  clearTaskSnooze(plantId: string, category: CareTaskCategory): Observable<void> {
+    return this.http.delete<void>(
+      `/api/v1/tasks/snooze/${encodeURIComponent(plantId)}/${encodeURIComponent(category)}`
+    );
+  }
+
+  listNotifications(unreadOnly = false, limit = 50): Observable<NotificationRecord[]> {
+    const params = new HttpParams()
+      .set('unreadOnly', String(unreadOnly))
+      .set('limit', String(limit));
+    return this.http.get<NotificationRecord[]>('/api/v1/notifications', { params });
+  }
+
+  markNotificationRead(id: string): Observable<NotificationRecord> {
+    return this.http.post<NotificationRecord>(
+      `/api/v1/notifications/${encodeURIComponent(id)}/read`,
+      {}
+    );
+  }
+
+  markAllNotificationsRead(): Observable<{ updatedCount: number }> {
+    return this.http.post<{ updatedCount: number }>('/api/v1/notifications/read-all', {});
+  }
+
+  getNotificationPreferences(): Observable<NotificationPreference> {
+    return this.http.get<NotificationPreference>('/api/v1/notifications/preferences');
+  }
+
+  updateNotificationPreferences(
+    request: UpdateNotificationPreferenceRequest
+  ): Observable<NotificationPreference> {
+    return this.http.put<NotificationPreference>('/api/v1/notifications/preferences', request);
+  }
+
+  dispatchNotificationSummary(forceDailySummary = true): Observable<NotificationDispatchResult> {
+    const params = new HttpParams().set('forceDailySummary', String(forceDailySummary));
+    return this.http.post<NotificationDispatchResult>(
+      '/api/v1/notifications/dispatch-summary',
+      {},
       { params }
     );
   }

@@ -40,6 +40,9 @@ import { ThemeService } from './core/services/theme.service';
           <a mat-button routerLink="/sensors" routerLinkActive="ps-nav__link--active">
             Sensoren
           </a>
+          <a mat-button routerLink="/tasks" routerLinkActive="ps-nav__link--active">
+            Aufgaben
+          </a>
         </nav>
 
         <div class="ps-header__actions">

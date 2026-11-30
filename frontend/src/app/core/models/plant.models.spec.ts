@@ -10,7 +10,8 @@ import {
   formatSensorFreshnessLabel,
   formatSensorKindLabel,
   formatSensorSuitabilityLabel,
-  formatSubstrateLabel
+  formatSubstrateLabel,
+  formatTaskPriorityLabel
 } from './plant.models';
 
 describe('plant.models formatting helpers', () => {
@@ -46,5 +47,12 @@ describe('plant.models formatting helpers', () => {
     expect(formatSensorFreshnessLabel('Unreachable')).toBe('Nicht erreichbar');
     expect(formatSensorKindLabel('CapacitiveSoilMoisture')).toContain('Kapazitiver');
     expect(formatMoistureDataSourceLabel('ManualCheck')).toBe('Manuelle Kontrolle');
+  });
+
+  it('maps task priority labels cleanly', () => {
+    expect(formatTaskPriorityLabel('Critical')).toBe('Kritisch');
+    expect(formatTaskPriorityLabel('CareRecommended')).toBe('Pflege empfohlen');
+    expect(formatTaskPriorityLabel('Check')).toBe('Kontrolle');
+    expect(formatTaskPriorityLabel('Info')).toBe('Information');
   });
 });
