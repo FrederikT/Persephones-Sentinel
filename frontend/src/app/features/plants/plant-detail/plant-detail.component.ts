@@ -98,33 +98,33 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
         <div class="ps-detail-actions">
           @if (!p.isArchived) {
-            <button mat-flat-button color="primary" type="button" (click)="quickWater(p)">
+            <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="quickWater(p)">
               <mat-icon>water_drop</mat-icon>
               Jetzt gegossen
             </button>
-            <button mat-stroked-button color="primary" type="button" (click)="openWateringDialog(p)">
+            <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openWateringDialog(p)">
               <mat-icon>schedule</mat-icon>
               Gießen mit Details
             </button>
           }
 
-          <button mat-stroked-button type="button" (click)="openOverrideDialog(p)">
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="openOverrideDialog(p)">
             <mat-icon>tune</mat-icon>
             Profil individuell anpassen
           </button>
 
-          <button mat-stroked-button type="button" (click)="openEditDialog(p)">
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="openEditDialog(p)">
             <mat-icon>edit</mat-icon>
             Bearbeiten
           </button>
 
           @if (p.isArchived) {
-            <button mat-stroked-button type="button" (click)="restorePlant(p)">
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="restorePlant(p)">
               <mat-icon>unarchive</mat-icon>
               Wiederherstellen
             </button>
           } @else {
-            <button mat-button type="button" (click)="archivePlant(p)">
+            <button mat-button type="button" [disabled]="busy()" (click)="archivePlant(p)">
               <mat-icon>archive</mat-icon>
               Archivieren
             </button>
@@ -462,6 +462,7 @@ export class PlantDetailComponent implements OnInit {
 
   readonly plant = signal<PlantDetail | null>(null);
   readonly loading = signal<boolean>(true);
+  readonly busy = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
 
   readonly formatSubstrate = formatSubstrateLabel;
@@ -501,14 +502,21 @@ export class PlantDetailComponent implements OnInit {
   }
 
   quickWater(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
     this.api
       .recordWatering(plant.id, { occurredAtUtc: null, waterAmountMl: null, notes: null })
       .subscribe({
         next: () => {
+          this.busy.set(false);
           this.snackBar.open('Gießen protokolliert.', 'OK', { duration: 3000 });
           this.loadPlant();
         },
         error: () => {
+          this.busy.set(false);
           this.snackBar.open('Gießen konnte nicht gespeichert werden.', 'OK', { duration: 4000 });
         }
       });
@@ -585,24 +593,38 @@ export class PlantDetailComponent implements OnInit {
   }
 
   archivePlant(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
     this.api.archivePlant(plant.id).subscribe({
       next: (archived) => {
+        this.busy.set(false);
         this.plant.set(archived);
         this.snackBar.open('Pflanze archiviert. Historie bleibt erhalten.', 'OK', { duration: 3500 });
       },
       error: () => {
+        this.busy.set(false);
         this.snackBar.open('Archivierung fehlgeschlagen.', 'OK', { duration: 4000 });
       }
     });
   }
 
   restorePlant(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
     this.api.restorePlant(plant.id).subscribe({
       next: (restored) => {
+        this.busy.set(false);
         this.plant.set(restored);
         this.snackBar.open('Pflanze wiederhergestellt.', 'OK', { duration: 3000 });
       },
       error: () => {
+        this.busy.set(false);
         this.snackBar.open('Wiederherstellung fehlgeschlagen.', 'OK', { duration: 4000 });
       }
     });

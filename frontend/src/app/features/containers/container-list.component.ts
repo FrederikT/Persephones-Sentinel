@@ -97,11 +97,11 @@ import { PlantApiService } from '../../core/services/plant-api.service';
         <mat-spinner diameter="36" />
         <p>Pflanzgefäße werden geladen…</p>
       </div>
-    } @else if (containers().length === 0) {
+    } @else if (!errorMessage() && containers().length === 0) {
       <div class="ps-card ps-empty-box">
         <p>Noch keine gemeinsamen Pflanzgefäße angelegt. Einzelne Pflanzen funktionieren auch ohne gemeinsames Gefäß.</p>
       </div>
-    } @else {
+    } @else if (containers().length > 0) {
       <div class="ps-container-grid">
         @for (c of containers(); track c.id) {
           <article class="ps-card ps-container-card">

@@ -44,7 +44,7 @@ export class PlantApiService {
   }
 
   getPlant(id: string): Observable<PlantDetail> {
-    return this.http.get<PlantDetail>(`${this.baseUrl}/${id}`);
+    return this.http.get<PlantDetail>(`${this.baseUrl}/${encodeURIComponent(id)}`);
   }
 
   createPlant(request: UpsertPlantRequest): Observable<PlantDetail> {
@@ -52,26 +52,32 @@ export class PlantApiService {
   }
 
   updatePlant(id: string, request: UpsertPlantRequest): Observable<PlantDetail> {
-    return this.http.put<PlantDetail>(`${this.baseUrl}/${id}`, request);
+    return this.http.put<PlantDetail>(`${this.baseUrl}/${encodeURIComponent(id)}`, request);
   }
 
   updateProfileOverride(
     id: string,
     request: UpdatePlantProfileOverrideRequest
   ): Observable<PlantDetail> {
-    return this.http.put<PlantDetail>(`${this.baseUrl}/${id}/profile-override`, request);
+    return this.http.put<PlantDetail>(
+      `${this.baseUrl}/${encodeURIComponent(id)}/profile-override`,
+      request
+    );
   }
 
   archivePlant(id: string): Observable<PlantDetail> {
-    return this.http.post<PlantDetail>(`${this.baseUrl}/${id}/archive`, {});
+    return this.http.post<PlantDetail>(`${this.baseUrl}/${encodeURIComponent(id)}/archive`, {});
   }
 
   restorePlant(id: string): Observable<PlantDetail> {
-    return this.http.post<PlantDetail>(`${this.baseUrl}/${id}/restore`, {});
+    return this.http.post<PlantDetail>(`${this.baseUrl}/${encodeURIComponent(id)}/restore`, {});
   }
 
   recordWatering(plantId: string, request: RecordWateringRequest): Observable<CareEvent> {
-    return this.http.post<CareEvent>(`${this.baseUrl}/${plantId}/waterings`, request);
+    return this.http.post<CareEvent>(
+      `${this.baseUrl}/${encodeURIComponent(plantId)}/waterings`,
+      request
+    );
   }
 
   searchSpeciesProfiles(query?: string): Observable<SpeciesProfile[]> {

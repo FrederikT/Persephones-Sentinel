@@ -86,11 +86,17 @@ import { PlantApiService } from '../../core/services/plant-api.service';
         <mat-spinner diameter="36" />
         <p>Artprofile werden geladen…</p>
       </div>
-    } @else if (profiles().length === 0) {
+    } @else if (!errorMessage() && profiles().length === 0) {
       <div class="ps-card ps-state-box">
-        <p>Keine passenden Artprofile für „{{ query() }}“ gefunden.</p>
+        <p>
+          @if (query().trim()) {
+            Keine passenden Artprofile für „{{ query() }}“ gefunden.
+          } @else {
+            Noch keine Artprofile vorhanden.
+          }
+        </p>
       </div>
-    } @else {
+    } @else if (profiles().length > 0) {
       <div class="ps-species-grid">
         @for (profile of profiles(); track profile.id) {
           <article class="ps-card ps-species-card">
