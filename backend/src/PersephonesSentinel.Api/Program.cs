@@ -49,6 +49,22 @@ if (!string.Equals(authMode, "LocalTrusted", StringComparison.OrdinalIgnoreCase)
 app.Logger.LogWarning(
     "Persephone's Sentinel läuft im Modus AuthMode=LocalTrusted (nur für vertrauenswürdiges lokales LAN / Entwicklung).");
 
+var ingestEnabled = app.Configuration.GetValue("Sentinel:Sensors:IngestEnabled", false);
+var allowUnauthIngest = app.Configuration.GetValue("Sentinel:Sensors:AllowUnauthenticatedIngest", false);
+if (ingestEnabled && allowUnauthIngest)
+{
+    if (app.Environment.IsDevelopment())
+    {
+        app.Logger.LogWarning(
+            "WARNUNG: Sentinel:Sensors:AllowUnauthenticatedIngest=true ist im Development-Modus aktiv. Niemals in Produktion verwenden!");
+    }
+    else
+    {
+        app.Logger.LogError(
+            "Sentinel:Sensors:AllowUnauthenticatedIngest=true wird außerhalb von Development ignoriert (fail-closed). Es ist ein gültiger IngestApiKey erforderlich.");
+    }
+}
+
 var applyMigrations = app.Configuration.GetValue("Sentinel:Database:ApplyMigrationsOnStartup", true);
 await DependencyInjection.InitializeDatabaseAsync(app.Services, applyMigrations);
 

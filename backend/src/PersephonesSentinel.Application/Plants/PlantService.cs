@@ -1,5 +1,7 @@
 using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Application.Containers;
+using PersephonesSentinel.Application.ManualChecks;
+using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Domain.Entities;
 using PersephonesSentinel.Domain.Enums;
@@ -13,17 +15,23 @@ public sealed class PlantService
     private readonly IPlantRepository _repository;
     private readonly ISpeciesProfileRepository _speciesRepository;
     private readonly IContainerRepository _containerRepository;
+    private readonly IManualCheckRepository _manualCheckRepository;
+    private readonly ISensorRepository _sensorRepository;
     private readonly IClock _clock;
 
     public PlantService(
         IPlantRepository repository,
         ISpeciesProfileRepository speciesRepository,
         IContainerRepository containerRepository,
+        IManualCheckRepository manualCheckRepository,
+        ISensorRepository sensorRepository,
         IClock clock)
     {
         _repository = repository;
         _speciesRepository = speciesRepository;
         _containerRepository = containerRepository;
+        _manualCheckRepository = manualCheckRepository;
+        _sensorRepository = sensorRepository;
         _clock = clock;
     }
 
@@ -36,10 +44,32 @@ public sealed class PlantService
         var plants = await _repository.ListAsync(search, location, includeArchived, cancellationToken);
         var nowUtc = _clock.UtcNow;
 
+        var plantIds = plants.Select(p => p.Id).ToList();
+        var containerIds = plants
+            .Where(p => p.ContainerId.HasValue)
+            .Select(p => p.ContainerId!.Value)
+            .Distinct()
+            .ToList();
+
+        var latestChecks = await _manualCheckRepository.GetLatestForTargetsAsync(
+            plantIds,
+            containerIds,
+            cancellationToken);
+        var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
+            plantIds,
+            containerIds,
+            cancellationToken);
+
         return plants
-            .Select(plant => MapSummary(plant, nowUtc))
+            .Select(plant =>
+            {
+                var latestCheck = ResolveLatestManualCheck(plant, latestChecks);
+                var activeSensor = ResolveActiveSensor(plant, activeSensors);
+                return MapSummary(plant, nowUtc, latestCheck, activeSensor);
+            })
             .OrderBy(p => p.IsArchived)
             .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true)
+            .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.Water)
             .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.CheckMoisture)
             .ThenBy(p => p.PrimaryLabel, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -48,7 +78,7 @@ public sealed class PlantService
     public async Task<PlantDetailDto> GetPlantByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var plant = await GetRequiredPlantAsync(id, cancellationToken);
-        return MapDetail(plant, _clock.UtcNow);
+        return await BuildDetailAsync(plant, _clock.UtcNow, cancellationToken);
     }
 
     public Task<IReadOnlyList<string>> GetLocationsAsync(CancellationToken cancellationToken) =>
@@ -85,7 +115,7 @@ public sealed class PlantService
         await _repository.SaveChangesAsync(cancellationToken);
 
         var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
-        return MapDetail(reloaded, nowUtc);
+        return await BuildDetailAsync(reloaded, nowUtc, cancellationToken);
     }
 
     public async Task<PlantDetailDto> UpdatePlantAsync(
@@ -120,7 +150,7 @@ public sealed class PlantService
         await _repository.SaveChangesAsync(cancellationToken);
 
         var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
-        return MapDetail(reloaded, nowUtc);
+        return await BuildDetailAsync(reloaded, nowUtc, cancellationToken);
     }
 
     public async Task<PlantDetailDto> UpdateProfileOverrideAsync(
@@ -143,7 +173,7 @@ public sealed class PlantService
         await _repository.SaveChangesAsync(cancellationToken);
 
         var reloaded = await GetRequiredPlantAsync(plant.Id, cancellationToken);
-        return MapDetail(reloaded, nowUtc);
+        return await BuildDetailAsync(reloaded, nowUtc, cancellationToken);
     }
 
     public async Task<PlantDetailDto> ArchivePlantAsync(Guid id, CancellationToken cancellationToken)
@@ -153,7 +183,7 @@ public sealed class PlantService
 
         plant.Archive(nowUtc);
         await _repository.SaveChangesAsync(cancellationToken);
-        return MapDetail(plant, nowUtc);
+        return await BuildDetailAsync(plant, nowUtc, cancellationToken);
     }
 
     public async Task<PlantDetailDto> RestorePlantAsync(Guid id, CancellationToken cancellationToken)
@@ -163,7 +193,7 @@ public sealed class PlantService
 
         plant.Restore(nowUtc);
         await _repository.SaveChangesAsync(cancellationToken);
-        return MapDetail(plant, nowUtc);
+        return await BuildDetailAsync(plant, nowUtc, cancellationToken);
     }
 
     public async Task<CareEventDto> RecordWateringAsync(
@@ -183,6 +213,70 @@ public sealed class PlantService
         await _repository.SaveChangesAsync(cancellationToken);
 
         return MapCareEvent(careEvent);
+    }
+
+    private async Task<PlantDetailDto> BuildDetailAsync(
+        Plant plant,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var manualChecks = await _manualCheckRepository.ListForPlantAsync(
+            plant.Id,
+            plant.ContainerId,
+            20,
+            cancellationToken);
+
+        var containerIds = plant.ContainerId.HasValue ? new[] { plant.ContainerId.Value } : Array.Empty<Guid>();
+        var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
+            [plant.Id],
+            containerIds,
+            cancellationToken);
+
+        var latestCheck = manualChecks.FirstOrDefault();
+        var activeSensor = ResolveActiveSensor(plant, activeSensors);
+
+        return MapDetail(plant, nowUtc, manualChecks, latestCheck, activeSensor);
+    }
+
+    private static ManualCheck? ResolveLatestManualCheck(
+        Plant plant,
+        IReadOnlyDictionary<Guid, ManualCheck> byTargetId)
+    {
+        byTargetId.TryGetValue(plant.Id, out var plantCheck);
+        ManualCheck? containerCheck = null;
+        if (plant.ContainerId.HasValue)
+        {
+            byTargetId.TryGetValue(plant.ContainerId.Value, out containerCheck);
+        }
+
+        if (plantCheck is null)
+        {
+            return containerCheck;
+        }
+
+        if (containerCheck is null)
+        {
+            return plantCheck;
+        }
+
+        return plantCheck.ObservedAtUtc >= containerCheck.ObservedAtUtc ? plantCheck : containerCheck;
+    }
+
+    private static ActiveSensorSnapshot? ResolveActiveSensor(
+        Plant plant,
+        IReadOnlyDictionary<Guid, ActiveSensorSnapshot> byTargetId)
+    {
+        if (byTargetId.TryGetValue(plant.Id, out var plantSensor))
+        {
+            return plantSensor;
+        }
+
+        if (plant.ContainerId.HasValue && byTargetId.TryGetValue(plant.ContainerId.Value, out var containerSensor))
+        {
+            return containerSensor;
+        }
+
+        return null;
     }
 
     private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(
@@ -228,12 +322,17 @@ public sealed class PlantService
         return plant;
     }
 
-    private static PlantSummaryDto MapSummary(Plant plant, DateTimeOffset nowUtc)
+    private static PlantSummaryDto MapSummary(
+        Plant plant,
+        DateTimeOffset nowUtc,
+        ManualCheck? latestManualCheck,
+        ActiveSensorSnapshot? activeSensor)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
-        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc, conflict);
+        var assessment = PlantCareEvaluator.Evaluate(
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor));
 
         return new PlantSummaryDto(
             plant.Id,
@@ -253,12 +352,18 @@ public sealed class PlantService
             MapAssessment(assessment));
     }
 
-    private static PlantDetailDto MapDetail(Plant plant, DateTimeOffset nowUtc)
+    private static PlantDetailDto MapDetail(
+        Plant plant,
+        DateTimeOffset nowUtc,
+        IReadOnlyList<ManualCheck> manualChecks,
+        ManualCheck? latestManualCheck,
+        ActiveSensorSnapshot? activeSensor)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
-        var assessment = PlantCareEvaluator.Evaluate(plant, nowUtc, conflict);
+        var assessment = PlantCareEvaluator.Evaluate(
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor));
 
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
@@ -286,6 +391,26 @@ public sealed class PlantService
                 plant.ProfileOverride.CustomNotes,
                 plant.ProfileOverride.UpdatedAtUtc);
 
+        SensorSummaryDto? activeSensorDto = null;
+        if (activeSensor is not null)
+        {
+            activeSensorDto = new SensorSummaryDto(
+                activeSensor.Sensor.Id,
+                activeSensor.Sensor.SourceSystem,
+                activeSensor.Sensor.ExternalDeviceId,
+                activeSensor.Sensor.DisplayName,
+                activeSensor.Sensor.SensorKind,
+                activeSensor.Sensor.StaleAfterMinutes,
+                activeSensor.Sensor.Availability,
+                assessment.SensorFreshness,
+                activeSensor.Sensor.LastSeenAtUtc,
+                activeSensor.Sensor.IsActive,
+                SensorService.MapAssignment(activeSensor.Assignment),
+                activeSensor.ActiveCalibration is not null ? SensorService.MapCalibration(activeSensor.ActiveCalibration) : null,
+                activeSensor.LatestMoistureMeasurement is not null ? SensorService.MapMeasurement(activeSensor.LatestMoistureMeasurement) : null,
+                activeSensor.LatestBatteryMeasurement is not null ? SensorService.MapMeasurement(activeSensor.LatestBatteryMeasurement) : null);
+        }
+
         return new PlantDetailDto(
             plant.Id,
             plant.GetPrimaryLabel(),
@@ -310,7 +435,9 @@ public sealed class PlantService
             profileOverride,
             MapAssessment(assessment),
             locationHistory,
-            careEvents);
+            careEvents,
+            manualChecks.Select(ManualCheckService.Map).ToList(),
+            activeSensorDto);
     }
 
     private static PlantCareAssessmentDto MapAssessment(PlantCareAssessment assessment) =>
@@ -343,7 +470,14 @@ public sealed class PlantService
                 : new ContainerConflictDto(
                     assessment.ContainerConflict.HasConflict,
                     assessment.ContainerConflict.ConflictSummary,
-                    assessment.ContainerConflict.ConflictingPreferences));
+                    assessment.ContainerConflict.ConflictingPreferences),
+            assessment.SensorFreshness,
+            assessment.MoistureObservedAtUtc,
+            assessment.SensorDisplayName,
+            assessment.LatestMoistureRawValue,
+            assessment.LatestMoistureUnit,
+            assessment.IsSensorCalibrated,
+            assessment.SensorSuitabilityWarning);
 
     public static CareEventDto MapCareEvent(CareEvent e, string? fertilizerNameOverride = null) =>
         new(

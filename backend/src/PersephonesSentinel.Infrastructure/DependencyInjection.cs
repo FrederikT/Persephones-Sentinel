@@ -6,7 +6,9 @@ using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Application.Care;
 using PersephonesSentinel.Application.Containers;
 using PersephonesSentinel.Application.Fertilizers;
+using PersephonesSentinel.Application.ManualChecks;
 using PersephonesSentinel.Application.Plants;
+using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Infrastructure.Persistence;
 using PersephonesSentinel.Infrastructure.Time;
@@ -28,17 +30,30 @@ public static class DependencyInjection
             options.UseSqlite(connectionString, sqlite =>
                 sqlite.MigrationsAssembly(typeof(SentinelDbContext).Assembly.FullName)));
 
+        var sensorSection = configuration.GetSection(SensorOptions.SectionName);
+        var sensorOptions = new SensorOptions
+        {
+            IngestEnabled = bool.TryParse(sensorSection["IngestEnabled"], out var ingestEnabled) && ingestEnabled,
+            IngestApiKey = sensorSection["IngestApiKey"],
+            AllowUnauthenticatedIngest = bool.TryParse(sensorSection["AllowUnauthenticatedIngest"], out var allowUnauth) && allowUnauth,
+            RetentionDays = int.TryParse(sensorSection["RetentionDays"], out var retentionDays) ? retentionDays : 365
+        };
+        services.AddSingleton(sensorOptions);
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<ISpeciesProfileRepository, SpeciesProfileRepository>();
         services.AddScoped<IContainerRepository, ContainerRepository>();
         services.AddScoped<IFertilizerRepository, FertilizerRepository>();
         services.AddScoped<ICareEventRepository, CareEventRepository>();
+        services.AddScoped<IManualCheckRepository, ManualCheckRepository>();
+        services.AddScoped<ISensorRepository, SensorRepository>();
         services.AddScoped<PlantService>();
         services.AddScoped<SpeciesProfileService>();
         services.AddScoped<ContainerService>();
         services.AddScoped<FertilizerService>();
         services.AddScoped<CareEventService>();
+        services.AddScoped<ManualCheckService>();
+        services.AddScoped<SensorService>();
 
         return services;
     }

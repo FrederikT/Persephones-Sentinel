@@ -1,4 +1,6 @@
 using PersephonesSentinel.Application.Containers;
+using PersephonesSentinel.Application.ManualChecks;
+using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Domain.Enums;
 
@@ -101,7 +103,14 @@ public sealed record PlantCareAssessmentDto(
     string? FertilizingStatusNote,
     SensorSuitability SubstrateSensorSuitability,
     EffectiveProfileGuidanceDto EffectiveProfile,
-    ContainerConflictDto? ContainerConflict);
+    ContainerConflictDto? ContainerConflict,
+    SensorFreshness SensorFreshness = SensorFreshness.NoData,
+    DateTimeOffset? MoistureObservedAtUtc = null,
+    string? SensorDisplayName = null,
+    double? LatestMoistureRawValue = null,
+    string? LatestMoistureUnit = null,
+    bool IsSensorCalibrated = false,
+    string? SensorSuitabilityWarning = null);
 
 public sealed record PlantSummaryDto(
     Guid Id,
@@ -144,4 +153,6 @@ public sealed record PlantDetailDto(
     PlantProfileOverrideDto? ProfileOverride,
     PlantCareAssessmentDto Assessment,
     IReadOnlyList<LocationHistoryEntryDto> LocationHistory,
-    IReadOnlyList<CareEventDto> CareEvents);
+    IReadOnlyList<CareEventDto> CareEvents,
+    IReadOnlyList<ManualCheckDto> ManualChecks,
+    SensorSummaryDto? ActiveSensor);

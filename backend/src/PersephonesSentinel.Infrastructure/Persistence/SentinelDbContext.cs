@@ -18,6 +18,11 @@ public sealed class SentinelDbContext : DbContext
     public DbSet<LocationHistoryEntry> LocationHistory => Set<LocationHistoryEntry>();
     public DbSet<PlantContainer> Containers => Set<PlantContainer>();
     public DbSet<Fertilizer> Fertilizers => Set<Fertilizer>();
+    public DbSet<ManualCheck> ManualChecks => Set<ManualCheck>();
+    public DbSet<Sensor> Sensors => Set<Sensor>();
+    public DbSet<SensorAssignment> SensorAssignments => Set<SensorAssignment>();
+    public DbSet<SensorCalibration> SensorCalibrations => Set<SensorCalibration>();
+    public DbSet<Measurement> Measurements => Set<Measurement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -202,6 +207,134 @@ public sealed class SentinelDbContext : DbContext
             entity.HasIndex(e => new { e.PlantId, e.OccurredAtUtc });
             entity.HasIndex(e => e.FertilizerId);
             entity.HasIndex(e => e.ContainerId);
+        });
+
+        modelBuilder.Entity<ManualCheck>(entity =>
+        {
+            entity.ToTable("ManualChecks");
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Id).ValueGeneratedNever();
+
+            entity.Property(m => m.ObservedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(m => m.RecordedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(m => m.CheckMethod).HasMaxLength(ManualCheck.MaxCheckMethodLength);
+            entity.Property(m => m.MoistureStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(m => m.Notes).HasMaxLength(ManualCheck.MaxNotesLength);
+
+            entity.HasOne<Plant>()
+                .WithMany()
+                .HasForeignKey(m => m.PlantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<PlantContainer>()
+                .WithMany()
+                .HasForeignKey(m => m.ContainerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(m => new { m.PlantId, m.ObservedAtUtc });
+            entity.HasIndex(m => new { m.ContainerId, m.ObservedAtUtc });
+        });
+
+        modelBuilder.Entity<Sensor>(entity =>
+        {
+            entity.ToTable("Sensors");
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Id).ValueGeneratedNever();
+
+            entity.Property(s => s.SourceSystem).HasMaxLength(Sensor.MaxSourceSystemLength).UseCollation("NOCASE").IsRequired();
+            entity.Property(s => s.ExternalDeviceId).HasMaxLength(Sensor.MaxExternalDeviceIdLength).UseCollation("NOCASE").IsRequired();
+            entity.Property(s => s.DisplayName).HasMaxLength(Sensor.MaxDisplayNameLength).IsRequired();
+            entity.Property(s => s.SensorKind).HasConversion<string>().HasMaxLength(40).IsRequired();
+            entity.Property(s => s.StaleAfterMinutes).IsRequired();
+            entity.Property(s => s.Availability).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(s => s.LastSeenAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+            entity.Property(s => s.IsActive).IsRequired();
+            entity.Property(s => s.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(s => s.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+
+            entity.HasIndex(s => new { s.SourceSystem, s.ExternalDeviceId }).IsUnique();
+            entity.HasIndex(s => s.IsActive);
+
+            entity.HasMany(s => s.Assignments)
+                .WithOne(a => a.Sensor)
+                .HasForeignKey(a => a.SensorId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(s => s.Calibrations)
+                .WithOne(c => c.Sensor)
+                .HasForeignKey(c => c.SensorId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(s => s.Measurements)
+                .WithOne(m => m.Sensor)
+                .HasForeignKey(m => m.SensorId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Navigation(s => s.Assignments).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.Navigation(s => s.Calibrations).UsePropertyAccessMode(PropertyAccessMode.Field);
+            entity.Navigation(s => s.Measurements).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<SensorAssignment>(entity =>
+        {
+            entity.ToTable("SensorAssignments");
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Id).ValueGeneratedNever();
+
+            entity.Property(a => a.AssignedFromUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(a => a.AssignedUntilUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+            entity.Property(a => a.Notes).HasMaxLength(SensorAssignment.MaxNotesLength);
+
+            entity.HasOne<Plant>()
+                .WithMany()
+                .HasForeignKey(a => a.PlantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<PlantContainer>()
+                .WithMany()
+                .HasForeignKey(a => a.ContainerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(a => new { a.SensorId, a.AssignedUntilUtc });
+            entity.HasIndex(a => new { a.PlantId, a.AssignedUntilUtc });
+            entity.HasIndex(a => new { a.ContainerId, a.AssignedUntilUtc });
+        });
+
+        modelBuilder.Entity<SensorCalibration>(entity =>
+        {
+            entity.ToTable("SensorCalibrations");
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).ValueGeneratedNever();
+
+            entity.Property(c => c.SubstrateType).HasConversion<string>().HasMaxLength(40).IsRequired();
+            entity.Property(c => c.ValidFromUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(c => c.ValidUntilUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+            entity.Property(c => c.DryRawValue).IsRequired();
+            entity.Property(c => c.WetRawValue).IsRequired();
+            entity.Property(c => c.InvertedScale).IsRequired();
+            entity.Property(c => c.Notes).HasMaxLength(SensorCalibration.MaxNotesLength);
+            entity.Property(c => c.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+
+            entity.HasIndex(c => new { c.SensorId, c.ValidUntilUtc });
+        });
+
+        modelBuilder.Entity<Measurement>(entity =>
+        {
+            entity.ToTable("Measurements");
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Id).ValueGeneratedNever();
+
+            entity.Property(m => m.ObservedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(m => m.ReceivedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(m => m.MetricType).HasMaxLength(Measurement.MaxMetricTypeLength).IsRequired();
+            entity.Property(m => m.RawValue).IsRequired();
+            entity.Property(m => m.Unit).HasMaxLength(Measurement.MaxUnitLength).IsRequired();
+            entity.Property(m => m.ValueKind).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(m => m.Quality).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(m => m.ExternalReadingId).HasMaxLength(Measurement.MaxExternalReadingIdLength);
+
+            entity.HasIndex(m => new { m.SensorId, m.ObservedAtUtc, m.MetricType }).IsUnique();
+            entity.HasIndex(m => new { m.SensorId, m.MetricType, m.ObservedAtUtc });
         });
     }
 }

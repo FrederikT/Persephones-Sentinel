@@ -21,6 +21,20 @@ public sealed record ContainerConflictAssessment(
     string? ConflictSummary,
     IReadOnlyList<string> ConflictingPreferences);
 
+public sealed record ActiveSensorSnapshot(
+    Sensor Sensor,
+    SensorAssignment Assignment,
+    Measurement? LatestMoistureMeasurement,
+    SensorCalibration? ActiveCalibration,
+    Measurement? LatestBatteryMeasurement);
+
+public sealed record PlantEvaluationContext(
+    Plant Plant,
+    DateTimeOffset AsOfUtc,
+    ContainerConflictAssessment? ContainerConflict = null,
+    ManualCheck? LatestManualCheck = null,
+    ActiveSensorSnapshot? ActiveSensor = null);
+
 public sealed record PlantCareAssessment(
     MoistureStatus MoistureStatus,
     MoistureDataSource MoistureDataSource,
@@ -34,7 +48,14 @@ public sealed record PlantCareAssessment(
     string? FertilizingStatusNote,
     SensorSuitability SubstrateSensorSuitability,
     EffectiveProfileGuidance EffectiveProfile,
-    ContainerConflictAssessment? ContainerConflict);
+    ContainerConflictAssessment? ContainerConflict,
+    SensorFreshness SensorFreshness = SensorFreshness.NoData,
+    DateTimeOffset? MoistureObservedAtUtc = null,
+    string? SensorDisplayName = null,
+    double? LatestMoistureRawValue = null,
+    string? LatestMoistureUnit = null,
+    bool IsSensorCalibrated = false,
+    string? SensorSuitabilityWarning = null);
 
 public static class PlantCareEvaluator
 {
@@ -127,9 +148,14 @@ public static class PlantCareEvaluator
     public static PlantCareAssessment Evaluate(
         Plant plant,
         DateTimeOffset asOfUtc,
-        ContainerConflictAssessment? containerConflict = null)
+        ContainerConflictAssessment? containerConflict = null) =>
+        Evaluate(new PlantEvaluationContext(plant, asOfUtc, containerConflict));
+
+    public static PlantCareAssessment Evaluate(PlantEvaluationContext context)
     {
-        var utcNow = asOfUtc.ToUniversalTime();
+        var plant = context.Plant;
+        var utcNow = context.AsOfUtc.ToUniversalTime();
+        var containerConflict = context.ContainerConflict;
         var effectiveProfile = ResolveEffectiveProfile(plant);
         var effectiveSubstrate = plant.GetEffectiveSubstrateType();
 
@@ -163,16 +189,16 @@ public static class PlantCareEvaluator
         string? fertilizingStatusNote = EvaluateFertilizingStatusNote(lastRepotting, lastFertilizing, utcNow);
 
         var sensorSuitability = GetSubstrateSensorSuitability(effectiveSubstrate);
+        var suitabilityWarning = BuildSensorSuitabilityWarning(sensorSuitability, context.ActiveSensor);
 
-        // Sensorless plants without a recent manual check never receive fabricated moisture values.
-        const MoistureStatus moistureStatus = MoistureStatus.Unknown;
-        const MoistureDataSource dataSource = MoistureDataSource.None;
+        var sensorEval = EvaluateSensorSnapshot(context.ActiveSensor, sensorSuitability, utcNow);
+        var checkIntervalDays = effectiveProfile.CheckIntervalDays ?? DefaultSensorlessCheckIntervalDays;
 
         if (plant.IsArchived)
         {
             return new PlantCareAssessment(
-                MoistureStatus: moistureStatus,
-                MoistureDataSource: dataSource,
+                MoistureStatus: MoistureStatus.Unknown,
+                MoistureDataSource: MoistureDataSource.None,
                 RecommendedAction: RecommendedActionType.None,
                 DataBasisLabel: "Archiviert",
                 RecommendationReason: "Pflanze ist archiviert – es werden keine neuen Pflegeerinnerungen erzeugt.",
@@ -183,7 +209,54 @@ public static class PlantCareEvaluator
                 FertilizingStatusNote: null,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
-                ContainerConflict: containerConflict);
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: null,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
+        }
+
+        // Determine whether a recent manual check is still valid (not superseded by a newer watering or expired).
+        var manualCheck = context.LatestManualCheck;
+        var isManualCheckFresh = manualCheck is not null
+            && (utcNow - manualCheck.ObservedAtUtc).TotalDays < checkIntervalDays
+            && (!lastWateredAtUtc.HasValue || manualCheck.ObservedAtUtc >= lastWateredAtUtc.Value);
+
+        // Choose the most recent usable moisture signal (manual check vs. calibrated/valid current sensor).
+        var moistureStatus = MoistureStatus.Unknown;
+        var dataSource = MoistureDataSource.None;
+        DateTimeOffset? moistureObservedAtUtc = null;
+
+        var sensorUsable = sensorEval.UsableStatus.HasValue && sensorEval.ObservedAtUtc.HasValue;
+        if (isManualCheckFresh && sensorUsable)
+        {
+            if (manualCheck!.ObservedAtUtc >= sensorEval.ObservedAtUtc!.Value)
+            {
+                moistureStatus = manualCheck.MoistureStatus;
+                dataSource = MoistureDataSource.ManualCheck;
+                moistureObservedAtUtc = manualCheck.ObservedAtUtc;
+            }
+            else
+            {
+                moistureStatus = sensorEval.UsableStatus!.Value;
+                dataSource = MoistureDataSource.Sensor;
+                moistureObservedAtUtc = sensorEval.ObservedAtUtc;
+            }
+        }
+        else if (isManualCheckFresh)
+        {
+            moistureStatus = manualCheck!.MoistureStatus;
+            dataSource = MoistureDataSource.ManualCheck;
+            moistureObservedAtUtc = manualCheck.ObservedAtUtc;
+        }
+        else if (sensorUsable)
+        {
+            moistureStatus = sensorEval.UsableStatus!.Value;
+            dataSource = MoistureDataSource.Sensor;
+            moistureObservedAtUtc = sensorEval.ObservedAtUtc;
         }
 
         if (containerConflict?.HasConflict == true)
@@ -201,10 +274,79 @@ public static class PlantCareEvaluator
                 FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
-                ContainerConflict: containerConflict);
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: moistureObservedAtUtc,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
         }
 
-        var checkIntervalDays = effectiveProfile.CheckIntervalDays ?? DefaultSensorlessCheckIntervalDays;
+        if (moistureStatus != MoistureStatus.Unknown)
+        {
+            var (action, reason) = DeriveActionFromKnownMoisture(
+                moistureStatus,
+                dataSource,
+                effectiveProfile,
+                context.ActiveSensor?.Sensor.DisplayName,
+                sensorEval.IsCalibrated,
+                manualCheck?.CheckMethod);
+
+            var dataBasis = dataSource == MoistureDataSource.Sensor
+                ? (sensorEval.IsCalibrated ? "Sensorgestützt (kalibriert)" : "Sensorgestützt")
+                : "Manuelle Kontrolle";
+
+            return new PlantCareAssessment(
+                MoistureStatus: moistureStatus,
+                MoistureDataSource: dataSource,
+                RecommendedAction: action,
+                DataBasisLabel: dataBasis,
+                RecommendationReason: reason,
+                LastWateredAtUtc: lastWateredAtUtc,
+                DaysSinceLastWatering: daysSinceLastWatering,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: fertilizingStatusNote,
+                SubstrateSensorSuitability: sensorSuitability,
+                EffectiveProfile: effectiveProfile,
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: moistureObservedAtUtc,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
+        }
+
+        // Defensive handling when an active sensor is assigned but cannot provide a reliable moisture status.
+        if (sensorEval.DiagnosticReason is not null)
+        {
+            return new PlantCareAssessment(
+                MoistureStatus: MoistureStatus.Unknown,
+                MoistureDataSource: MoistureDataSource.None,
+                RecommendedAction: RecommendedActionType.CheckMoisture,
+                DataBasisLabel: sensorEval.DiagnosticBasisLabel ?? "Sensordaten unsicher",
+                RecommendationReason: sensorEval.DiagnosticReason,
+                LastWateredAtUtc: lastWateredAtUtc,
+                DaysSinceLastWatering: daysSinceLastWatering,
+                LastFertilizedAtUtc: lastFertilizedAtUtc,
+                LastRepottedAtUtc: lastRepottedAtUtc,
+                FertilizingStatusNote: fertilizingStatusNote,
+                SubstrateSensorSuitability: sensorSuitability,
+                EffectiveProfile: effectiveProfile,
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: null,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
+        }
+
         var hasProfileGuidance = effectiveProfile.CheckIntervalDays.HasValue
             || effectiveProfile.MoisturePreference != MoisturePreference.Unknown;
 
@@ -215,8 +357,8 @@ public static class PlantCareEvaluator
                 : string.Empty;
 
             return new PlantCareAssessment(
-                MoistureStatus: moistureStatus,
-                MoistureDataSource: dataSource,
+                MoistureStatus: MoistureStatus.Unknown,
+                MoistureDataSource: MoistureDataSource.None,
                 RecommendedAction: RecommendedActionType.CheckMoisture,
                 DataBasisLabel: hasProfileGuidance ? "Profilgestützt" : "Daten unzureichend",
                 RecommendationReason: $"Kein aktueller Feuchtigkeitswert und noch kein Gießereignis vorhanden. Bitte Substrat manuell prüfen.{methodHint}",
@@ -227,7 +369,14 @@ public static class PlantCareEvaluator
                 FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
-                ContainerConflict: containerConflict);
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: null,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
         }
 
         if (daysSinceLastWatering >= checkIntervalDays)
@@ -237,8 +386,8 @@ public static class PlantCareEvaluator
                 : string.Empty;
 
             return new PlantCareAssessment(
-                MoistureStatus: moistureStatus,
-                MoistureDataSource: dataSource,
+                MoistureStatus: MoistureStatus.Unknown,
+                MoistureDataSource: MoistureDataSource.None,
                 RecommendedAction: RecommendedActionType.CheckMoisture,
                 DataBasisLabel: hasProfileGuidance ? "Profil- & Verlaufsgestützt" : "Verlaufsgestützt",
                 RecommendationReason: $"Letztes Gießen vor {daysSinceLastWatering} Tagen ohne aktuellen Feuchtigkeitswert. Bitte Substrat vor dem Gießen prüfen{methodHint}.",
@@ -249,12 +398,19 @@ public static class PlantCareEvaluator
                 FertilizingStatusNote: fertilizingStatusNote,
                 SubstrateSensorSuitability: sensorSuitability,
                 EffectiveProfile: effectiveProfile,
-                ContainerConflict: containerConflict);
+                ContainerConflict: containerConflict,
+                SensorFreshness: sensorEval.Freshness,
+                MoistureObservedAtUtc: null,
+                SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+                LatestMoistureRawValue: sensorEval.RawValue,
+                LatestMoistureUnit: sensorEval.Unit,
+                IsSensorCalibrated: sensorEval.IsCalibrated,
+                SensorSuitabilityWarning: suitabilityWarning);
         }
 
         return new PlantCareAssessment(
-            MoistureStatus: moistureStatus,
-            MoistureDataSource: dataSource,
+            MoistureStatus: MoistureStatus.Unknown,
+            MoistureDataSource: MoistureDataSource.None,
             RecommendedAction: RecommendedActionType.None,
             DataBasisLabel: "Verlaufsgestützt",
             RecommendationReason: "Kürzlich gegossen; kein aktueller Sensorwert vorhanden.",
@@ -265,7 +421,218 @@ public static class PlantCareEvaluator
             FertilizingStatusNote: fertilizingStatusNote,
             SubstrateSensorSuitability: sensorSuitability,
             EffectiveProfile: effectiveProfile,
-            ContainerConflict: containerConflict);
+            ContainerConflict: containerConflict,
+            SensorFreshness: sensorEval.Freshness,
+            MoistureObservedAtUtc: null,
+            SensorDisplayName: context.ActiveSensor?.Sensor.DisplayName,
+            LatestMoistureRawValue: sensorEval.RawValue,
+            LatestMoistureUnit: sensorEval.Unit,
+            IsSensorCalibrated: sensorEval.IsCalibrated,
+            SensorSuitabilityWarning: suitabilityWarning);
+    }
+
+    private sealed record SensorEvaluationResult(
+        SensorFreshness Freshness,
+        MoistureStatus? UsableStatus,
+        DateTimeOffset? ObservedAtUtc,
+        double? RawValue,
+        string? Unit,
+        bool IsCalibrated,
+        string? DiagnosticBasisLabel,
+        string? DiagnosticReason);
+
+    private static SensorEvaluationResult EvaluateSensorSnapshot(
+        ActiveSensorSnapshot? snapshot,
+        SensorSuitability substrateSuitability,
+        DateTimeOffset utcNow)
+    {
+        if (snapshot is null)
+        {
+            return new SensorEvaluationResult(SensorFreshness.NoData, null, null, null, null, false, null, null);
+        }
+
+        var sensor = snapshot.Sensor;
+        var measurement = snapshot.LatestMoistureMeasurement is not null
+            && snapshot.LatestMoistureMeasurement.ObservedAtUtc >= snapshot.Assignment.AssignedFromUtc
+            ? snapshot.LatestMoistureMeasurement
+            : null;
+
+        if (!sensor.IsActive || sensor.Availability == SensorAvailability.Offline)
+        {
+            return new SensorEvaluationResult(
+                SensorFreshness.Unreachable,
+                null,
+                null,
+                measurement?.RawValue,
+                measurement?.Unit,
+                snapshot.ActiveCalibration is not null,
+                "Sensor nicht erreichbar",
+                $"Sensor „{sensor.DisplayName}“ ist als nicht erreichbar/offline gemeldet. Keine automatische Gießempfehlung – bitte Substrat manuell prüfen.");
+        }
+
+        if (measurement is null)
+        {
+            return new SensorEvaluationResult(
+                SensorFreshness.NoData,
+                null,
+                null,
+                null,
+                null,
+                snapshot.ActiveCalibration is not null,
+                "Keine Sensordaten",
+                $"Für den zugeordneten Sensor „{sensor.DisplayName}“ liegen seit der Zuordnung noch keine Bodenfeuchte-Messwerte vor. Bitte Substrat manuell prüfen.");
+        }
+
+        var ageMinutes = (utcNow - measurement.ObservedAtUtc).TotalMinutes;
+        if (ageMinutes > sensor.StaleAfterMinutes)
+        {
+            var ageHours = Math.Round(ageMinutes / 60.0, 1);
+            return new SensorEvaluationResult(
+                SensorFreshness.Stale,
+                null,
+                null,
+                measurement.RawValue,
+                measurement.Unit,
+                snapshot.ActiveCalibration is not null,
+                "Sensordaten veraltet",
+                $"Letzter Messwert von Sensor „{sensor.DisplayName}“ ist veraltet (ca. {ageHours:0.#} Std. alt, Grenze: {sensor.StaleAfterMinutes} Min.). Bitte Substrat manuell prüfen.");
+        }
+
+        if (measurement.Quality != MeasurementQuality.Valid)
+        {
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                null,
+                null,
+                measurement.RawValue,
+                measurement.Unit,
+                snapshot.ActiveCalibration is not null,
+                "Sensorwert unplausibel",
+                $"Aktueller Messwert von Sensor „{sensor.DisplayName}“ ist als {measurement.Quality} markiert und wird nicht für eine Gießempfehlung verwendet. Bitte manuell prüfen.");
+        }
+
+        if (substrateSuitability == SensorSuitability.NotRecommended)
+        {
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                null,
+                null,
+                measurement.RawValue,
+                measurement.Unit,
+                snapshot.ActiveCalibration is not null,
+                "Substrat ungeeignet für Sensor",
+                $"Rohwert von Sensor „{sensor.DisplayName}“ liegt vor, aber das Substrat ist für Bodenfeuchtesensoren nicht empfohlen. Bitte Substrat manuell prüfen.");
+        }
+
+        var calibration = snapshot.ActiveCalibration;
+        if (calibration is not null && measurement.ObservedAtUtc >= calibration.ValidFromUtc)
+        {
+            var status = calibration.EvaluateQualitativeStatus(measurement.RawValue);
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                status,
+                measurement.ObservedAtUtc,
+                measurement.RawValue,
+                measurement.Unit,
+                true,
+                null,
+                null);
+        }
+
+        if (measurement.ValueKind == MeasurementValueKind.Calibrated
+            && string.Equals(measurement.Unit, "%", StringComparison.OrdinalIgnoreCase)
+            && measurement.RawValue is >= 0 and <= 100)
+        {
+            var status = measurement.RawValue switch
+            {
+                < 15 => MoistureStatus.Dry,
+                < 35 => MoistureStatus.SlightlyMoist,
+                < 70 => MoistureStatus.Optimal,
+                < 90 => MoistureStatus.Moist,
+                _ => MoistureStatus.TooWet
+            };
+
+            return new SensorEvaluationResult(
+                SensorFreshness.Current,
+                status,
+                measurement.ObservedAtUtc,
+                measurement.RawValue,
+                measurement.Unit,
+                false,
+                null,
+                null);
+        }
+
+        return new SensorEvaluationResult(
+            SensorFreshness.Current,
+            null,
+            null,
+            measurement.RawValue,
+            measurement.Unit,
+            false,
+            "Sensor unkalibriert",
+            $"Sensor „{sensor.DisplayName}“ liefert aktuelle Rohwerte ({measurement.RawValue:0.##} {measurement.Unit}), ist aber für dieses Substrat noch nicht kalibriert. Bitte kalibrieren oder manuell prüfen.");
+    }
+
+    private static (RecommendedActionType Action, string Reason) DeriveActionFromKnownMoisture(
+        MoistureStatus status,
+        MoistureDataSource source,
+        EffectiveProfileGuidance profile,
+        string? sensorName,
+        bool isSensorCalibrated,
+        string? manualMethod)
+    {
+        var sourceText = source == MoistureDataSource.Sensor
+            ? (isSensorCalibrated
+                ? $"kalibriertem Sensor „{sensorName}“"
+                : $"Sensor „{sensorName}“ (geräteseitig skaliert)")
+            : (string.IsNullOrWhiteSpace(manualMethod)
+                ? "aktueller manueller Kontrolle"
+                : $"aktueller manueller Kontrolle ({manualMethod})");
+
+        return status switch
+        {
+            MoistureStatus.Dry => (
+                RecommendedActionType.Water,
+                $"Substrat laut {sourceText} trocken – Gießen empfohlen."),
+            MoistureStatus.TooWet => (
+                RecommendedActionType.HoldWatering,
+                $"Substrat laut {sourceText} sehr nass – bitte nicht gießen und Staunässe prüfen."),
+            MoistureStatus.SlightlyMoist when profile.MoisturePreference == MoisturePreference.ConsistentlyMoist => (
+                RecommendedActionType.CheckMoisture,
+                $"Substrat laut {sourceText} nur noch leicht feucht; diese Pflanze bevorzugt gleichmäßige Feuchte – bitte zeitnah prüfen."),
+            MoistureStatus.SlightlyMoist => (
+                RecommendedActionType.None,
+                $"Substrat laut {sourceText} leicht feucht – aktuell kein sofortiger Gießbedarf."),
+            MoistureStatus.Optimal => (
+                RecommendedActionType.None,
+                $"Substrat laut {sourceText} im optimalen Feuchtigkeitsbereich."),
+            MoistureStatus.Moist => (
+                RecommendedActionType.None,
+                $"Substrat laut {sourceText} noch ausreichend feucht – kein Gießen nötig."),
+            _ => (
+                RecommendedActionType.CheckMoisture,
+                "Feuchtigkeitszustand unklar – bitte Substrat manuell prüfen.")
+        };
+    }
+
+    private static string? BuildSensorSuitabilityWarning(
+        SensorSuitability suitability,
+        ActiveSensorSnapshot? activeSensor)
+    {
+        if (suitability == SensorSuitability.NotRecommended)
+        {
+            return activeSensor is not null
+                ? "Warnung: Dieses grobe Substrat (z. B. Orchideenrinde/Blähton) ist für Bodenfeuchtesensoren nicht geeignet. Sensorwerte werden daher defensiv ignoriert – bitte manuell prüfen."
+                : "Hinweis: Grobe Substrate (z. B. Orchideenrinde/Blähton) eignen sich schlecht für Bodenfeuchtesensoren. Empfohlen ist die manuelle Kontrolle.";
+        }
+
+        if (suitability == SensorSuitability.Limited && activeSensor is not null)
+        {
+            return "Hinweis: Eingeschränkte Sensoreignung für dieses strukturreiche Substrat – Kalibrierung und gelegentliche manuelle Gegenkontrolle empfohlen.";
+        }
+
+        return null;
     }
 
     private static string? EvaluateFertilizingStatusNote(

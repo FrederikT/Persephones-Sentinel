@@ -79,3 +79,41 @@ public enum FertilizerType
     Foliar = 4,
     Other = 5
 }
+
+public enum SensorKind
+{
+    Unknown = 0,
+    CapacitiveSoilMoisture = 1,
+    ResistiveSoilMoisture = 2,
+    MultiSensor = 3,
+    Other = 4
+}
+
+public enum SensorAvailability
+{
+    Unknown = 0,
+    Online = 1,
+    Offline = 2
+}
+
+public enum SensorFreshness
+{
+    NoData = 0,
+    Current = 1,
+    Stale = 2,
+    Unreachable = 3
+}
+
+public enum MeasurementValueKind
+{
+    Raw = 0,
+    Calibrated = 1,
+    Physical = 2
+}
+
+public enum MeasurementQuality
+{
+    Valid = 0,
+    Suspect = 1,
+    OutOfRange = 2
+}
