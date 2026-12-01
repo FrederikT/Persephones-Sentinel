@@ -33,9 +33,9 @@ test-results/
 *.db-wal
 *.sqlite
 *.sqlite3
-data/
-uploads/
-backups/
+/data/
+/uploads/
+/backups/
 
 # Environment & Secrets
 .env

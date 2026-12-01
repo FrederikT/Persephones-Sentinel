@@ -1,0 +1,391 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { Router } from '@angular/router';
+import {
+  AuthStatus,
+  BackupArchiveInfo,
+  formatBytes
+} from '../../core/models/plant.models';
+import { PlantApiService } from '../../core/services/plant-api.service';
+
+@Component({
+  selector: 'ps-backup-admin',
+  standalone: true,
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSnackBarModule
+  ],
+  template: `
+    <section class="ps-page-head">
+      <div>
+        <h1 class="ps-page-title">Backup, Export & Sicherheit</h1>
+        <p class="ps-page-subtitle">
+          Konsistente Komplettsicherungen (SQLite + Originalfotos + SHA-256-Manifest), Wiederherstellung, Pflegehistorien-Export und Sicherheitsmodus.
+        </p>
+      </div>
+      <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="createBackup()">
+        <mat-icon>backup</mat-icon>
+        Backup jetzt erstellen
+      </button>
+    </section>
+
+    @if (authStatus(); as auth) {
+      <section class="ps-card ps-admin-section">
+        <h2>Sicherheitsmodus</h2>
+        @if (!auth.isAuthRequired) {
+          <p class="ps-security-warn" role="status">
+            <mat-icon aria-hidden="true">warning</mat-icon>
+            <strong>Modus LocalTrusted aktiv:</strong> Kein Login erforderlich – ausschließlich für vertrauenswürdiges lokales LAN oder Entwicklung nutzen. Für Fernzugriff <code>Sentinel__Security__AuthMode=Required</code> hinter einem HTTPS-Reverse-Proxy aktivieren.
+          </p>
+        } @else {
+          <div class="ps-auth-row">
+            <span>
+              <strong>Modus Required aktiv</strong> · Angemeldet als <strong>{{ auth.displayName || auth.username }}</strong>
+            </span>
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="logout()">
+              <mat-icon>logout</mat-icon>
+              Abmelden
+            </button>
+          </div>
+
+          <form [formGroup]="pwForm" (ngSubmit)="changePassword()" class="ps-pw-form">
+            <mat-form-field appearance="outline">
+              <mat-label>Aktuelles Passwort</mat-label>
+              <input matInput type="password" formControlName="currentPassword" required />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Neues Passwort (mind. 10 Zeichen)</mat-label>
+              <input matInput type="password" formControlName="newPassword" required />
+            </mat-form-field>
+            <button mat-stroked-button color="primary" type="submit" [disabled]="busy() || pwForm.invalid">
+              Passwort ändern
+            </button>
+          </form>
+        }
+      </section>
+    }
+
+    <div class="ps-admin-grid">
+      <section class="ps-card ps-admin-section">
+        <h2>Lokale Komplettbackups ({{ backups().length }})</h2>
+        @if (backups().length === 0) {
+          <p class="ps-muted">Noch keine Backup-Archive vorhanden.</p>
+        } @else {
+          <ul class="ps-backup-list">
+            @for (b of backups(); track b.fileName) {
+              <li class="ps-backup-item">
+                <div>
+                  <strong>{{ b.fileName }}</strong>
+                  <div class="ps-muted">
+                    {{ b.createdAtUtc | date:'dd.MM.yyyy, HH:mm' }} · {{ formatBytes(b.sizeBytes) }}
+                    @if (b.photoCount !== null) {
+                      · {{ b.photoCount }} Originalfotos
+                    }
+                  </div>
+                </div>
+                <div class="ps-backup-actions">
+                  <a mat-stroked-button [href]="b.downloadUrl" download>Herunterladen</a>
+                  <button mat-button type="button" [disabled]="busy()" (click)="deleteBackup(b)">Löschen</button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <section class="ps-card ps-admin-section">
+        <h2>Wiederherstellung (Restore)</h2>
+        <p class="ps-muted">
+          Lädt ein versioniertes Sentinel-ZIP-Archiv hoch, prüft vorab alle SHA-256-Prüfsummen im Manifest sowie die SQLite-Integrität und stellt Datenbank und Originalfotos gemeinsam wieder her.
+        </p>
+
+        <input
+          #restoreInput
+          type="file"
+          accept=".zip,application/zip"
+          class="ps-visually-hidden"
+          (change)="onRestoreFileSelected($event)" />
+        <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="restoreInput.click()">
+          <mat-icon>restore</mat-icon>
+          Backup-Archiv (.zip) wiederherstellen
+        </button>
+
+        <hr class="ps-divider" />
+
+        <h2>Pflegehistorie exportieren</h2>
+        <p class="ps-muted">
+          Eigenständiger Export aller Pflanzen und Pflegeereignisse (inkl. Topf/Moosstab-Ziel) ohne Passwort-Hashes oder Geheimnisse.
+        </p>
+        <div class="ps-export-actions">
+          <a mat-stroked-button href="/api/v1/exports/care-history?format=csv" download>
+            <mat-icon>table_view</mat-icon>
+            CSV herunterladen
+          </a>
+          <a mat-stroked-button href="/api/v1/exports/care-history?format=json" target="_blank" rel="noopener noreferrer">
+            <mat-icon>data_object</mat-icon>
+            JSON exportieren
+          </a>
+        </div>
+      </section>
+    </div>
+  `,
+  styles: [`
+    .ps-page-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .ps-page-title {
+      margin: 0;
+      font-size: 1.6rem;
+    }
+
+    .ps-page-subtitle {
+      margin: 0.25rem 0 0;
+      color: var(--ps-text-muted);
+      max-width: 68ch;
+    }
+
+    .ps-admin-section {
+      padding: 1.15rem;
+      margin-bottom: 1rem;
+
+      h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.1rem;
+      }
+    }
+
+    .ps-admin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-security-warn {
+      margin: 0;
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--ps-radius-sm);
+      background: var(--ps-surface-subtle);
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .ps-auth-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .ps-pw-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .ps-backup-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .ps-backup-item {
+      padding: 0.7rem 0.85rem;
+      border: 1px solid var(--ps-border);
+      border-radius: var(--ps-radius-sm);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .ps-backup-actions,
+    .ps-export-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .ps-muted {
+      color: var(--ps-text-muted);
+      font-size: 0.88rem;
+    }
+
+    .ps-divider {
+      border: 0;
+      border-top: 1px solid var(--ps-border);
+      margin: 1.25rem 0;
+    }
+
+    .ps-visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+  `]
+})
+export class BackupAdminComponent implements OnInit {
+  private readonly api = inject(PlantApiService);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+
+  readonly backups = signal<BackupArchiveInfo[]>([]);
+  readonly authStatus = signal<AuthStatus | null>(null);
+  readonly busy = signal<boolean>(false);
+
+  readonly formatBytes = formatBytes;
+
+  readonly pwForm = this.fb.nonNullable.group({
+    currentPassword: ['', Validators.required],
+    newPassword: ['', [Validators.required, Validators.minLength(10)]]
+  });
+
+  ngOnInit(): void {
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.api.getAuthStatus().subscribe({
+      next: (s) => this.authStatus.set(s),
+      error: () => {
+        // Non-blocking
+      }
+    });
+
+    this.api.listBackups().subscribe({
+      next: (list) => this.backups.set(list),
+      error: () => {
+        this.snackBar.open('Backup-Liste konnte nicht geladen werden.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  createBackup(): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.createBackup().subscribe({
+      next: (created) => {
+        this.busy.set(false);
+        this.snackBar.open(`Backup erstellt: ${created.fileName}`, 'OK', { duration: 3500 });
+        this.loadAll();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.snackBar.open(err?.error?.detail ?? 'Backup fehlgeschlagen.', 'OK', { duration: 4500 });
+      }
+    });
+  }
+
+  deleteBackup(item: BackupArchiveInfo): void {
+    if (this.busy() || !globalThis.confirm(`Backup „${item.fileName}“ dauerhaft löschen?`)) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.deleteBackup(item.fileName).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.snackBar.open('Backup gelöscht.', 'OK', { duration: 3000 });
+        this.loadAll();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Löschen fehlgeschlagen.', 'OK', { duration: 4000 });
+      }
+    });
+  }
+
+  onRestoreFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.busy()) {
+      return;
+    }
+
+    if (!globalThis.confirm('Alle aktuellen Daten und Originalfotos werden durch dieses Backup ersetzt. Fortfahren?')) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.restoreBackup(file).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.snackBar.open(
+          `Wiederherstellung erfolgreich (${res.verifiedFileCount} Dateien geprüft, ${res.restoredPhotoCount} Fotos).`,
+          'OK',
+          { duration: 5000 }
+        );
+        this.loadAll();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.snackBar.open(err?.error?.detail ?? 'Wiederherstellung fehlgeschlagen.', 'OK', { duration: 5000 });
+      }
+    });
+  }
+
+  changePassword(): void {
+    if (this.pwForm.invalid || this.busy()) {
+      return;
+    }
+
+    const v = this.pwForm.getRawValue();
+    this.busy.set(true);
+    this.api.changePassword(v.currentPassword, v.newPassword).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.pwForm.reset();
+        this.snackBar.open('Passwort wurde geändert.', 'OK', { duration: 3500 });
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.snackBar.open(err?.error?.detail ?? 'Passwortänderung fehlgeschlagen.', 'OK', { duration: 4500 });
+      }
+    });
+  }
+
+  logout(): void {
+    this.busy.set(true);
+    this.api.logout().subscribe({
+      next: () => {
+        this.busy.set(false);
+        void this.router.navigate(['/login']);
+      },
+      error: () => {
+        this.busy.set(false);
+      }
+    });
+  }
+}
