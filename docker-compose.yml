@@ -9,9 +9,18 @@ services:
       Sentinel__Database__ConnectionString: ${Sentinel__Database__ConnectionString:-Data Source=/data/db/sentinel.db}
       Sentinel__Database__ApplyMigrationsOnStartup: ${Sentinel__Database__ApplyMigrationsOnStartup:-true}
       Sentinel__Security__AuthMode: ${Sentinel__Security__AuthMode:-LocalTrusted}
+      Sentinel__Security__RequireHttpsCookie: ${Sentinel__Security__RequireHttpsCookie:-true}
+      Sentinel__Security__SessionHours: ${Sentinel__Security__SessionHours:-24}
+      Sentinel__Security__BootstrapAdminUsername: ${Sentinel__Security__BootstrapAdminUsername:-}
+      Sentinel__Security__BootstrapAdminPassword: ${Sentinel__Security__BootstrapAdminPassword:-}
       Sentinel__Cors__AllowedOrigins__0: ${Sentinel__Cors__AllowedOrigins__0:-http://localhost:8080}
       Sentinel__Media__StorageRoot: ${Sentinel__Media__StorageRoot:-/data/photos}
       Sentinel__Media__MaxUploadSizeMb: ${Sentinel__Media__MaxUploadSizeMb:-15}
+      Sentinel__Backups__BackupRoot: ${Sentinel__Backups__BackupRoot:-/data/backups}
+      Sentinel__Backups__AutoBackupEnabled: ${Sentinel__Backups__AutoBackupEnabled:-true}
+      Sentinel__Backups__IntervalHours: ${Sentinel__Backups__IntervalHours:-24}
+      Sentinel__Backups__RetentionCount: ${Sentinel__Backups__RetentionCount:-14}
+      Sentinel__Backups__MaxRestoreArchiveSizeMb: ${Sentinel__Backups__MaxRestoreArchiveSizeMb:-250}
       Sentinel__Sensors__IngestEnabled: ${Sentinel__Sensors__IngestEnabled:-false}
       Sentinel__Sensors__IngestApiKey: ${Sentinel__Sensors__IngestApiKey:-}
       Sentinel__Sensors__AllowUnauthenticatedIngest: ${Sentinel__Sensors__AllowUnauthenticatedIngest:-false}

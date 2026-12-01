@@ -44,6 +44,18 @@ export const routes: Routes = [
     title: "Aufgaben & Benachrichtigungen – Persephone's Sentinel"
   },
   {
+    path: 'backups',
+    loadComponent: () =>
+      import('./features/backups/backup-admin.component').then((m) => m.BackupAdminComponent),
+    title: "Backup & Sicherheit – Persephone's Sentinel"
+  },
+  {
+    path: 'login',
+    loadComponent: () =>
+      import('./features/auth/login.component').then((m) => m.LoginComponent),
+    title: "Anmeldung – Persephone's Sentinel"
+  },
+  {
     path: '**',
     redirectTo: ''
   }

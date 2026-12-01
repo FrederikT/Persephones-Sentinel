@@ -27,6 +27,7 @@ public sealed class SentinelDbContext : DbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<NotificationRecord> NotificationRecords => Set<NotificationRecord>();
     public DbSet<PlantPhoto> PlantPhotos => Set<PlantPhoto>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -440,6 +441,23 @@ public sealed class SentinelDbContext : DbContext
 
             entity.HasIndex(p => new { p.PlantId, p.CapturedAtUtc });
             entity.HasIndex(p => p.CareEventId);
+        });
+
+        modelBuilder.Entity<UserAccount>(entity =>
+        {
+            entity.ToTable("UserAccounts");
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Id).ValueGeneratedNever();
+
+            entity.Property(u => u.Username).HasMaxLength(UserAccount.MaxUsernameLength).IsRequired();
+            entity.Property(u => u.DisplayName).HasMaxLength(UserAccount.MaxDisplayNameLength).IsRequired();
+            entity.Property(u => u.PasswordHash).HasMaxLength(UserAccount.MaxPasswordHashLength).IsRequired();
+            entity.Property(u => u.IsActive).IsRequired();
+            entity.Property(u => u.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(u => u.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(u => u.LastLoginAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
+
+            entity.HasIndex(u => u.Username).IsUnique();
         });
     }
 }

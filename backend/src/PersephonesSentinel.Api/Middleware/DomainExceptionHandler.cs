@@ -33,6 +33,10 @@ public sealed class DomainExceptionHandler : IExceptionHandler
                 StatusCodes.Status404NotFound,
                 "Eintrag nicht gefunden",
                 notFoundEx.Message),
+            DomainConflictException conflictEx => (
+                StatusCodes.Status409Conflict,
+                "Konflikt",
+                conflictEx.Message),
             BadHttpRequestException badHttpEx when badHttpEx.StatusCode == StatusCodes.Status413PayloadTooLarge => (
                 StatusCodes.Status413PayloadTooLarge,
                 "Anfrage zu groß",

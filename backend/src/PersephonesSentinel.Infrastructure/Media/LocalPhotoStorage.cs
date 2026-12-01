@@ -181,6 +181,79 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         return Task.FromResult(TryOpenReadStream(fullPath, "image/webp", thumbName));
     }
 
+    public async Task<bool> RegenerateThumbnailAsync(
+        string storageKey,
+        string thumbnailKey,
+        CancellationToken cancellationToken)
+    {
+        var originalPath = ResolveSafePath(storageKey);
+        if (!File.Exists(originalPath))
+        {
+            return false;
+        }
+
+        var thumbnailPath = ResolveSafePath(thumbnailKey);
+        var bytes = await File.ReadAllBytesAsync(originalPath, cancellationToken);
+        if (bytes.Length == 0)
+        {
+            return false;
+        }
+
+        await DecodeConcurrencyGate.WaitAsync(cancellationToken);
+        try
+        {
+            using var skData = SKData.CreateCopy(bytes);
+            using var codec = SKCodec.Create(skData);
+            if (codec is null)
+            {
+                return false;
+            }
+
+            var info = codec.Info;
+            var maxSide = Math.Max(info.Width, info.Height);
+            var decodeInfo = info;
+            if (maxSide > ThumbnailMaxSidePx)
+            {
+                var desiredScale = (float)ThumbnailMaxSidePx / maxSide;
+                var scaledSize = codec.GetScaledDimensions(desiredScale);
+                if (scaledSize.Width > 0 && scaledSize.Height > 0)
+                {
+                    decodeInfo = new SKImageInfo(scaledSize.Width, scaledSize.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+                }
+            }
+
+            using var decoded = SKBitmap.Decode(codec, decodeInfo);
+            if (decoded is null)
+            {
+                return false;
+            }
+
+            byte[] thumbBytes;
+            if (codec.EncodedOrigin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default)
+            {
+                thumbBytes = EncodeWebpThumbnail(decoded);
+            }
+            else
+            {
+                using var oriented = ApplyExifOrientation(decoded, codec.EncodedOrigin);
+                thumbBytes = EncodeWebpThumbnail(oriented);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(thumbnailPath)!);
+            await File.WriteAllBytesAsync(thumbnailPath, thumbBytes, cancellationToken);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not regenerate thumbnail {ThumbName}", Path.GetFileName(thumbnailPath));
+            return false;
+        }
+        finally
+        {
+            DecodeConcurrencyGate.Release();
+        }
+    }
+
     public Task DeleteFilesAsync(
         string storageKey,
         string thumbnailKey,

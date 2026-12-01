@@ -171,9 +171,17 @@ public sealed class PhotoService
             photo.OriginalFileName,
             cancellationToken);
 
+        if (file is null && await _storage.RegenerateThumbnailAsync(photo.StorageKey, photo.ThumbnailKey, cancellationToken))
+        {
+            file = await _storage.OpenThumbnailAsync(
+                photo.ThumbnailKey,
+                photo.OriginalFileName,
+                cancellationToken);
+        }
+
         if (file is null)
         {
-            // Fallback to original if thumbnail was cleared or not yet regenerated.
+            // Fallback to original if thumbnail could not be regenerated.
             file = await _storage.OpenOriginalAsync(
                 photo.StorageKey,
                 photo.ContentType,

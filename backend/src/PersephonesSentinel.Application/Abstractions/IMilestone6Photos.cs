@@ -63,6 +63,11 @@ public interface IPhotoStorage
         string originalFileName,
         CancellationToken cancellationToken);
 
+    Task<bool> RegenerateThumbnailAsync(
+        string storageKey,
+        string thumbnailKey,
+        CancellationToken cancellationToken);
+
     Task DeleteFilesAsync(
         string storageKey,
         string thumbnailKey,

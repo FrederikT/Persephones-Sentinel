@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Auth;
+using PersephonesSentinel.Application.Backups;
 using PersephonesSentinel.Application.Care;
 using PersephonesSentinel.Application.Containers;
 using PersephonesSentinel.Application.Fertilizers;
@@ -13,9 +15,12 @@ using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Application.Tasks;
+using PersephonesSentinel.Domain.Entities;
+using PersephonesSentinel.Infrastructure.Backups;
 using PersephonesSentinel.Infrastructure.Media;
 using PersephonesSentinel.Infrastructure.Notifications;
 using PersephonesSentinel.Infrastructure.Persistence;
+using PersephonesSentinel.Infrastructure.Security;
 using PersephonesSentinel.Infrastructure.Time;
 
 namespace PersephonesSentinel.Infrastructure;
@@ -56,6 +61,42 @@ public static class DependencyInjection
                 : PhotoMediaOptions.DefaultMaxUploadSizeMb
         };
         services.AddSingleton(mediaOptions);
+
+        var securitySection = configuration.GetSection(SecurityOptions.SectionName);
+        var securityOptions = new SecurityOptions
+        {
+            AuthMode = string.IsNullOrWhiteSpace(securitySection["AuthMode"])
+                ? "LocalTrusted"
+                : securitySection["AuthMode"]!.Trim(),
+            RequireHttpsCookie = !bool.TryParse(securitySection["RequireHttpsCookie"], out var reqHttps) || reqHttps,
+            SessionHours = int.TryParse(securitySection["SessionHours"], out var sessionHours)
+                ? sessionHours
+                : SecurityOptions.DefaultSessionHours,
+            BootstrapAdminUsername = securitySection["BootstrapAdminUsername"],
+            BootstrapAdminPassword = securitySection["BootstrapAdminPassword"]
+        };
+        services.AddSingleton(securityOptions);
+
+        var backupSection = configuration.GetSection(BackupOptions.SectionName);
+        var backupOptions = new BackupOptions
+        {
+            BackupRoot = string.IsNullOrWhiteSpace(backupSection["BackupRoot"])
+                ? "data/backups"
+                : backupSection["BackupRoot"]!.Trim(),
+            AutoBackupEnabled = !bool.TryParse(backupSection["AutoBackupEnabled"], out var autoBackup) || autoBackup,
+            IntervalHours = int.TryParse(backupSection["IntervalHours"], out var intervalHours)
+                ? intervalHours
+                : BackupOptions.DefaultIntervalHours,
+            RetentionCount = int.TryParse(backupSection["RetentionCount"], out var retentionCount)
+                ? retentionCount
+                : BackupOptions.DefaultRetentionCount,
+            MaxRestoreArchiveSizeMb = int.TryParse(backupSection["MaxRestoreArchiveSizeMb"], out var maxRestoreMb)
+                ? maxRestoreMb
+                : BackupOptions.DefaultMaxRestoreArchiveSizeMb
+        };
+        services.AddSingleton(backupOptions);
+
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IPlantRepository, PlantRepository>();
@@ -68,6 +109,7 @@ public static class DependencyInjection
         services.AddScoped<ICareTaskSnoozeRepository, CareTaskSnoozeRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
+        services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<INotificationChannel, WebhookNotificationChannel>();
         services.AddScoped<PlantService>();
         services.AddScoped<SpeciesProfileService>();
@@ -79,6 +121,9 @@ public static class DependencyInjection
         services.AddScoped<CareTaskService>();
         services.AddScoped<NotificationService>();
         services.AddScoped<PhotoService>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<CareHistoryExportService>();
+        services.AddScoped<IBackupManager, BackupManager>();
 
         return services;
     }
@@ -118,6 +163,33 @@ public static class DependencyInjection
         }
 
         await SeedLocalSpeciesCatalogAsync(dbContext, cancellationToken);
+        await SeedBootstrapAdminIfConfiguredAsync(scope.ServiceProvider, dbContext, cancellationToken);
+    }
+
+    private static async Task SeedBootstrapAdminIfConfiguredAsync(
+        IServiceProvider serviceProvider,
+        SentinelDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var securityOptions = serviceProvider.GetRequiredService<SecurityOptions>();
+        if (string.IsNullOrWhiteSpace(securityOptions.BootstrapAdminUsername)
+            || string.IsNullOrWhiteSpace(securityOptions.BootstrapAdminPassword))
+        {
+            return;
+        }
+
+        if (await dbContext.UserAccounts.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+
+        AuthService.ValidatePassword(securityOptions.BootstrapAdminPassword);
+        var hasher = serviceProvider.GetRequiredService<IPasswordHasher>();
+        var clock = serviceProvider.GetRequiredService<IClock>();
+        var hash = hasher.HashPassword(securityOptions.BootstrapAdminPassword);
+        var admin = UserAccount.Create(securityOptions.BootstrapAdminUsername, "Administrator", hash, clock.UtcNow);
+        await dbContext.UserAccounts.AddAsync(admin, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     private static async Task SeedLocalSpeciesCatalogAsync(

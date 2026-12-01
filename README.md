@@ -2,16 +2,17 @@
 
 **Persephone's Sentinel** ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Bodenfeuchtigkeitssensor-Unterstützung. Sie verbindet Pflanzenverwaltung, Pflegeprotokolle, manuelle Kontrollen und vorsichtige, nachvollziehbare Pflegeempfehlungen – ohne fehlende Messwerte als Scheingenauigkeit auszugeben.
 
-> **Projektstatus:** Meilenstein 1–6 (Pflanzenverwaltung, Artprofile + JSON-Import, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, Pflegeprotokoll + Sammelaktionen, manuelle Feuchtigkeitskontrollen, optionale Sensorik + ADR-0006-Ingest, vorsichtig adaptive Kontrollintervalle, priorisierte Aufgaben-Engine mit Snooze, In-App-Benachrichtigungen, Webhook-Kanal & serverseitiger Scheduler, getrennte Moosstab-Bewässerung/-Kontrolle sowie chronologische Fotogalerie, Originalerhalt, WebP-Vorschaubilder & manueller Vorher-Nachher-Vergleich) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Projektstatus:** Alle V1.0-Meilensteine (**Meilenstein 1–7 inkl. 5.5**) sind implementiert: Pflanzenverwaltung, Artprofile + JSON-Import, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, Pflegeprotokoll + Sammelaktionen, manuelle Feuchtigkeitskontrollen, optionale Sensorik + ADR-0006-Ingest, vorsichtig adaptive Kontrollintervalle, priorisierte Aufgaben-Engine mit Snooze, In-App-Benachrichtigungen, Webhook-Kanal & serverseitiger Scheduler, getrennte Moosstab-Bewässerung/-Kontrolle, chronologische Fotogalerie + WebP-Vorschaubilder + Vorher-Nachher-Vergleich sowie konsistente Komplettbackups, verifizierter Restore, CSV/JSON-Export und konfigurierbare Authentifizierung (`Required` vs. `LocalTrusted`). Siehe [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ---
 
-## Wesentliche Features (aktueller Stand & V1.0-Scope)
+## Wesentliche Features (V1.0)
 
-### Bereits in Meilenstein 1–6 verfügbar
+### Implementiert in Meilenstein 1–7 (inkl. 5.5)
 - **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001` bis `PS-PL-011`).
 - **Getrennte Moosstab-Unterstützung:** Optionale Moosstab-Konfiguration pro Pflanze (Substrattyp, eigenes Kontrollintervall) mit sauberer Trennung von Topf und Moosstab (`CareTarget`: `Pot` vs. `MossPole`) bei Gießereignissen (inkl. Sammelaktionen), manuellen Feuchtigkeitskontrollen, Zustandsbewertung und eigenständigen Moosstab-Aufgaben (`PS-PL-012`, `PS-SE-014`, `PS-CA-014`, `PS-RE-013`, `PS-RU-019`).
 - **Fotogalerie & manueller Vorher-Nachher-Vergleich:** Upload mehrerer Fotos pro Pflanze (JPEG, PNG, WebP) mit Magic-Bytes-Prüfung, konfigurierbarem Größenlimit (`Sentinel__Media__MaxUploadSizeMb`, Speicherpfad `Sentinel__Media__StorageRoot`), unverändertem Originalerhalt, automatischen WebP-Vorschaubildern, getrenntem Aufnahme- und Uploadzeitpunkt, Fotonotizen, optionaler Pflegeereignis-Verknüpfung, Speicherübersicht, Primärfoto in der Übersicht und manuellem Zwei-Bilder-Vergleich (`PS-IM-001` bis `PS-IM-008`, `PS-UI-002`, `PS-RU-016`, `QS-08`; ohne KI-Analyse).
+- **Backup, Restore, Export & Sicherheits-Hardening:** Manuelle und zeitgesteuerte Komplettbackups als versioniertes `.zip`-Archiv (SQLite `VACUUM INTO`-Snapshot + Originalfotos + portables `export.json` + SHA-256-`manifest.json`), konfigurierbare Aufbewahrung (`RetentionCount`), atomarer verifizierter Restore auf frische Instanzen inkl. automatischer Thumbnail-Regenerierung, eigenständiger CSV/JSON-Pflegehistorien-Export (mit Formula-Injection-Schutz, ohne Secrets) sowie konfigurierbare Authentifizierung (`AuthMode=Required` mit PBKDF2-SHA256 & `HttpOnly`-Cookie-Session vs. `LocalTrusted`) (`PS-DA-001` bis `PS-DA-008`, `PS-SC-001` bis `PS-SC-006`, `PS-RU-017`, `QS-09`).
 - **Lokale Artprofile & JSON-Import:** Kuratierte Zimmerpflanzen-Bibliothek mit Suche nach deutschem Trivialnamen oder botanischem Namen, Datenherkunft/Unsicherheitshinweisen, JSON-Import und geschützten pflanzenspezifischen Überschreibungen (`PS-PF-001` bis `PS-PF-009`).
 - **Standorthistorie & gemeinsame Gefäße:** Automatische Historisierung von Standortwechseln sowie optionale gemeinsame Pflanzgefäße mit automatischer Konflikterkennung bei widersprüchlichen Feuchtigkeitsansprüchen (`PS-PL-006`, `PS-PL-008`, `PS-PL-010`, `PS-PL-011`).
 - **Düngerbibliothek, Pflegeprotokoll & Sammelaktionen:** Wiederverwendbare Düngerbibliothek (Flüssig-/Langzeitdünger, optional NPK & Wirkungsdauer), Gießen, Düngen, Umtopfen (inkl. vorgedüngtem Substrat), Rückschnitt, freie Notizen, rückwirkende Korrektur, nicht-destruktives Storno sowie atomare Sammelaktionen mit Vorschau und individuellen Abweichungen (`PS-CA-001` bis `PS-CA-013`).
@@ -21,7 +22,7 @@
 - **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material mit lokal gebündelten Icons, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
 
 ### Geplante V1.0-Meilensteine (Roadmap)
-- Konsistente Komplettbackups (DB + Fotos + Manifest), Restore, CSV/JSON-Export & Sicherheits-Hardening (Meilenstein 7)
+- Alle V1.0-Meilensteine (M1–M7 inkl. M5.5) sind implementiert.
 
 ---
 
@@ -112,7 +113,18 @@ Alle relevanten Umgebungsvariablen sind in [`.env.example`](.env.example) dokume
 | `SENTINEL_WEB_PORT` | `8080` | Host-Port für das Web-Frontend (inkl. `/api`-Proxy) |
 | `Sentinel__Database__ConnectionString` | `Data Source=/data/db/sentinel.db` | SQLite-Verbindungszeichenfolge |
 | `Sentinel__Database__ApplyMigrationsOnStartup` | `true` | Wendet EF-Core-Migrationen beim Start automatisch an |
-| `Sentinel__Security__AuthMode` | `LocalTrusted` | Sicherheitsmodus (`LocalTrusted` für lokales LAN, `Required` ab Meilenstein 7) |
+| `Sentinel__Security__AuthMode` | `LocalTrusted` | Sicherheitsmodus (`Required` mit Cookie-Login für Produktion/Fernzugriff; `LocalTrusted` nur für vertrauenswürdiges LAN) |
+| `Sentinel__Security__RequireHttpsCookie` | `true` | Erzwingt `Secure`-Cookie-Flag außerhalb von Development (erfordert HTTPS-Reverse-Proxy) |
+| `Sentinel__Security__SessionHours` | `24` | Session-Gültigkeit in Stunden (`1`–`720`) |
+| `Sentinel__Media__StorageRoot` | `/data/photos` | Persistenter Speicherpfad für Originalfotos & WebP-Thumbnails |
+| `Sentinel__Media__MaxUploadSizeMb` | `15` | Maximale Foto-Uploadgröße in MB (`1`–`50`) |
+| `Sentinel__Backups__BackupRoot` | `/data/backups` | Zielverzeichnis für lokale Backup-Archive |
+| `Sentinel__Backups__AutoBackupEnabled` | `true` | Aktiviert den serverseitigen automatischen Backup-Scheduler |
+| `Sentinel__Backups__IntervalHours` | `24` | Backup-Intervall in Stunden (`1`–`720`) |
+| `Sentinel__Backups__RetentionCount` | `14` | Anzahl lokal aufbewahrter Backup-Archive (`1`–`365`) |
+| `Sentinel__Backups__MaxRestoreArchiveSizeMb` | `250` | Maximale Uploadgröße für Restore-Archive in MB |
+| `Sentinel__Sensors__IngestEnabled` | `false` | Optionaler HTTP-JSON-Sensor-Ingest (`POST /api/v1/sensors/readings`) |
+| `Sentinel__Sensors__IngestApiKey` | *(leer)* | Pflicht-API-Key (mind. 16 Zeichen) bei aktiviertem Sensor-Ingest |
 
 ---
 
@@ -130,10 +142,12 @@ dotnet ef migrations add <MigrationsName> \
 
 ---
 
-## Backup & Restore
+## Backup, Restore & Export
 
-- **Aktueller Stand (Meilenstein 1–3):** Alle persistenten Daten liegen im Docker-Volume `sentinel_data` (Standardpfad im Container: `/data/db/sentinel.db`). Für eine manuelle Sicherung den Container kurz anhalten oder per `sqlite3` ein konsistentes Backup erstellen.
-- **Vollständige Lösung (Meilenstein 7):** Automatische und manuelle Komplettbackups als versioniertes Archiv (SQLite-Snapshot via `VACUUM INTO` + Originalfotos + SHA-256-Manifest) inkl. Wiederherstellung über API/UI. Siehe [ADR 0004](docs/adr/0004-backup-archive-and-media-storage.md).
+- **Komplettbackups (`/backups` oder `POST /api/v1/backups`):** Erstellt konsistente `.zip`-Archive unter `/data/backups/` bestehend aus SQLite-Snapshot (`VACUUM INTO`), allen referenzierten Originalfotos (`photos/originals/...`), portablem `export.json` (ohne Passwort-Hashes/Secrets) und `manifest.json` mit SHA-256-Prüfsummen ([ADR 0004](docs/adr/0004-backup-archive-and-media-storage.md)).
+- **Automatische Backups & Aufbewahrung:** `BackupSchedulerService` sichert im konfigurierten Intervall automatisch und bereinigt ältere Archive anhand von `Sentinel__Backups__RetentionCount`.
+- **Verifizierter Restore (`POST /api/v1/backups/restore`):** Prüft vor jeder Änderung an Live-Daten alle SHA-256-Prüfsummen im Manifest sowie `PRAGMA integrity_check`, ersetzt Datenbank und Originalfotos atomar (inkl. Rollback-Sicherung) und regeneriert Vorschaubilder automatisch beim Abruf.
+- **Eigenständiger Historienexport (`GET /api/v1/exports/care-history?format=csv|json`):** Exportiert Pflanzen- und Pflegehistorie inkl. Topf/Moosstab-Ziel als CSV (mit Formula-Injection-Schutz) oder JSON.
 
 ---
 
@@ -143,9 +157,17 @@ Persephone's Sentinel funktioniert **vollständig ohne Sensoren** (`Sentinel__Se
 
 ---
 
-## Sicherheit & bekannte Einschränkungen
+## Sicherheit, HTTPS-Reverse-Proxy & bekannte Einschränkungen
 
-- **Aktueller Stand (Meilenstein 1–3):** Die Anwendung ist aktuell für den **lokalen Betrieb (`LocalTrusted`)** ausgelegt. Das vollständige Authentifizierungs- und Session-Management für externen Zugriff (`AuthMode=Required`) folgt in Meilenstein 7 (siehe [ADR 0003](docs/adr/0003-auth-and-security-modes.md)). **Betreibe die Anwendung bis Meilenstein 7 nicht ungeschützt im öffentlichen Internet.**
+- **Authentifizierungsmodi ([ADR 0003](docs/adr/0003-auth-and-security-modes.md)):**
+  - **`AuthMode=Required` (empfohlen für Produktion & Fernzugriff):** Alle `/api/v1/...`-Endpunkte erfordern eine gültige `HttpOnly`-Cookie-Session (PBKDF2-HMAC-SHA256 mit 310.000 Iterationen). Beim ersten Start kann ein einzelnes Admin-Konto über `/login` (oder optional via `Sentinel__Security__BootstrapAdminUsername` / `BootstrapAdminPassword`) angelegt werden; weitere Setup-Aufrufe werden mit `409 Conflict` abgelehnt.
+  - **`AuthMode=LocalTrusted` (Standard für lokalen Start):** Nur für vertrauenswürdige lokale Netze / Entwicklung gedacht; ein deutlicher Hinweis wird beim Start geloggt und unter `/backups` angezeigt.
+- **HTTPS über Reverse Proxy (für externen Zugriff verpflichtend):** Betreibe Persephone's Sentinel für Fernzugriff immer hinter einem TLS-terminierenden Reverse Proxy (z. B. **Caddy**, **Traefik** oder **Nginx** mit Let's Encrypt), der `X-Forwarded-For` und `X-Forwarded-Proto: https` setzt, und binde den Container-Port auf `127.0.0.1:8080:80`. Beispiel für **Caddy**:
+  ```caddyfile
+  sentinel.example.com {
+      reverse_proxy 127.0.0.1:8080
+  }
+  ```
 - **Keine Secrets im Repository:** Sensible Werte gehören ausschließlich in lokale `.env`-Dateien (in `.gitignore` ausgeschlossen).
 - **PWA-Offline-Grenze:** Die App ist als PWA installierbar, setzt aber für Schreibaktionen eine Verbindung zum eigenen Backend voraus (keine implizite Offline-Synchronisation).
 - **Ausgeschlossene Funktionen:** Keine KI-Fotoanalyse, keine automatische Pflanzenidentifikation per Bild, keine automatische Bewässerungssteuerung, keine erfundenen Feuchte-Prozentwerte.

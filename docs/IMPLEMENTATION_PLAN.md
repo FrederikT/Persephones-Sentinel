@@ -144,7 +144,7 @@ PersephonesSentinel/
   - `PS-SC-001` bis `PS-SC-006`
   - Geschäftsregeln: `PS-RU-017`
 - **Verknüpfte Qualitätsszenarien:** `QS-09`, `QS-15`, `QS-16`
-- **Status:** Offen
+- **Status:** Umgesetzt (`BackupManager` mit SQLite `VACUUM INTO`-Snapshot, Originalfotos, `export.json` ohne Geheimnisse & SHA-256-`manifest.json`, automatischer `BackupSchedulerService` inkl. Retention, atomarer verifizierter Restore mit Integritätsprüfung & Rollback, CSV/JSON-Historienexport inkl. Formula-Injection-Schutz, `UserAccount`-Migration `AddMilestone7UserAccounts`, `Pbkdf2PasswordHasher`, konfigurierbarer `AuthMode=Required|LocalTrusted` mit `HttpOnly`-Cookie-Session, `/backups`- & `/login`-UI, HTTPS-Reverse-Proxy-Hinweise)
 
 ---
 

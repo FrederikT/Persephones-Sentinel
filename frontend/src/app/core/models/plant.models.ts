@@ -560,6 +560,32 @@ export interface PhotoStorageSummary {
   byPlant: PlantPhotoStorageBreakdown[];
 }
 
+export interface AuthStatus {
+  authMode: string;
+  isAuthRequired: boolean;
+  isAuthenticated: boolean;
+  username: string | null;
+  displayName: string | null;
+  hasConfiguredUser: boolean;
+}
+
+export interface BackupArchiveInfo {
+  fileName: string;
+  sizeBytes: number;
+  createdAtUtc: string;
+  photoCount: number | null;
+  formatVersion: string | null;
+  downloadUrl: string;
+}
+
+export interface RestoreBackupResult {
+  formatVersion: string;
+  backupCreatedAtUtc: string;
+  restoredPhotoCount: number;
+  verifiedFileCount: number;
+  restoredAtUtc: string;
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) {
     return '0 B';

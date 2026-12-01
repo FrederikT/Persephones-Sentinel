@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AssignSensorRequest,
+  AuthStatus,
+  BackupArchiveInfo,
   BulkCareEventsRequest,
   BulkCareEventsResult,
   CareEvent,
@@ -25,6 +27,7 @@ import {
   PlantSummary,
   RecordManualCheckRequest,
   RecordWateringRequest,
+  RestoreBackupResult,
   SensorDetail,
   SensorMeasurement,
   SensorSummary,
@@ -318,5 +321,43 @@ export class PlantApiService {
 
   getPhotoStorageSummary(): Observable<PhotoStorageSummary> {
     return this.http.get<PhotoStorageSummary>('/api/v1/photos/storage-summary');
+  }
+
+  getAuthStatus(): Observable<AuthStatus> {
+    return this.http.get<AuthStatus>('/api/v1/auth/status');
+  }
+
+  setupAdmin(username: string, displayName: string | null, password: string): Observable<unknown> {
+    return this.http.post('/api/v1/auth/setup', { username, displayName, password });
+  }
+
+  login(username: string, password: string): Observable<unknown> {
+    return this.http.post('/api/v1/auth/login', { username, password });
+  }
+
+  logout(): Observable<void> {
+    return this.http.post<void>('/api/v1/auth/logout', {});
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.post<void>('/api/v1/auth/change-password', { currentPassword, newPassword });
+  }
+
+  listBackups(): Observable<BackupArchiveInfo[]> {
+    return this.http.get<BackupArchiveInfo[]>('/api/v1/backups');
+  }
+
+  createBackup(): Observable<BackupArchiveInfo> {
+    return this.http.post<BackupArchiveInfo>('/api/v1/backups', {});
+  }
+
+  deleteBackup(fileName: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/backups/${encodeURIComponent(fileName)}`);
+  }
+
+  restoreBackup(file: File): Observable<RestoreBackupResult> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<RestoreBackupResult>('/api/v1/backups/restore', formData);
   }
 }

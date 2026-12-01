@@ -13,4 +13,9 @@ public sealed class EntityNotFoundException : Exception
         : base($"{entityName} mit ID '{id}' wurde nicht gefunden.")
     {
     }
+
+    public EntityNotFoundException(string entityName, string key)
+        : base($"{entityName} '{key}' wurde nicht gefunden.")
+    {
+    }
 }
