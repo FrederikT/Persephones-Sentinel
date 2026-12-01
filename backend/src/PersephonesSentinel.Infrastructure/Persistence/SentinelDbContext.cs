@@ -114,6 +114,9 @@ public sealed class SentinelDbContext : DbContext
             entity.Property(p => p.LocationName).HasMaxLength(Plant.MaxLocationLength);
             entity.Property(p => p.SubstrateType).HasConversion<string>().HasMaxLength(40);
             entity.Property(p => p.SubstrateNotes).HasMaxLength(Plant.MaxNotesLength);
+            entity.Property(p => p.HasMossPole).HasDefaultValue(false).IsRequired();
+            entity.Property(p => p.MossPoleSubstrateType).HasConversion<string>().HasMaxLength(40).HasDefaultValue(Domain.Enums.SubstrateType.SphagnumMoss).IsRequired();
+            entity.Property(p => p.MossPoleCheckIntervalDays);
             entity.Property(p => p.Notes).HasMaxLength(Plant.MaxNotesLength);
             entity.Property(p => p.IsArchived).IsRequired();
             entity.Property(p => p.ArchivedAtUtc).HasConversion(nullableUtcConverter).HasMaxLength(40);
@@ -188,6 +191,7 @@ public sealed class SentinelDbContext : DbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Id).ValueGeneratedNever();
 
+            entity.Property(e => e.Target).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.CareTarget.Pot).IsRequired();
             entity.Property(e => e.EventType).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(e => e.CustomEventLabel).HasMaxLength(CareEvent.MaxCustomLabelLength);
             entity.Property(e => e.OccurredAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
@@ -219,6 +223,7 @@ public sealed class SentinelDbContext : DbContext
             entity.HasKey(m => m.Id);
             entity.Property(m => m.Id).ValueGeneratedNever();
 
+            entity.Property(m => m.Target).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.CareTarget.Pot).IsRequired();
             entity.Property(m => m.ObservedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
             entity.Property(m => m.RecordedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
             entity.Property(m => m.CheckMethod).HasMaxLength(ManualCheck.MaxCheckMethodLength);

@@ -64,7 +64,7 @@ public static class CareTaskEvaluator
             : null;
 
         var scopedChecks = recentManualChecks
-            .Where(c => !cutoffUtc.HasValue || c.ObservedAtUtc >= cutoffUtc.Value)
+            .Where(c => c.Target == CareTarget.Pot && (!cutoffUtc.HasValue || c.ObservedAtUtc >= cutoffUtc.Value))
             .OrderByDescending(c => c.ObservedAtUtc)
             .ThenByDescending(c => c.RecordedAtUtc)
             .Take(MaxAdaptiveChecksEvaluated)
@@ -73,6 +73,7 @@ public static class CareTaskEvaluator
         var orderedWaterings = activeWaterings
             .Where(w => !w.IsCancelled
                 && w.EventType == CareEventType.Watering
+                && w.Target == CareTarget.Pot
                 && (!cutoffUtc.HasValue || w.OccurredAtUtc >= cutoffUtc.Value))
             .OrderByDescending(w => w.OccurredAtUtc)
             .Take(6)
@@ -293,6 +294,41 @@ public static class CareTaskEvaluator
                 fertReason,
                 assessment.EffectiveProfile.ProfileDataSource is not null ? "Profil- & Verlaufsgestützt" : "Verlaufsgestützt",
                 "Erledigt durch ein dokumentiertes Düngeereignis oder Umstellung der Wachstumsphase (z. B. Ruhephase).");
+        }
+
+        // 7. Moss pole tasks (PS-RE-013, PS-RU-019, QS-17) — strictly independent from pot status/tasks!
+        if (plant.HasMossPole && assessment.MossPole is { } mp)
+        {
+            if (mp.RecommendedAction == RecommendedActionType.HoldWatering || mp.MoistureStatus == MoistureStatus.TooWet)
+            {
+                AddTask(
+                    CareTaskCategory.HoldMossPoleWateringWarning,
+                    TaskPriority.Critical,
+                    "Warnung: Moosstab zu nass – nicht befeuchten",
+                    mp.RecommendationReason,
+                    mp.DataBasisLabel,
+                    "Bleibt bestehen, bis eine neue Moosstab-Kontrolle Entwarnung gibt.");
+            }
+            else if (mp.RecommendedAction == RecommendedActionType.Water)
+            {
+                AddTask(
+                    CareTaskCategory.WaterMossPole,
+                    TaskPriority.CareRecommended,
+                    "Moosstab gießen",
+                    mp.RecommendationReason,
+                    mp.DataBasisLabel,
+                    "Erledigt durch ein Moosstab-Gießereignis oder eine neue Moosstab-Kontrolle.");
+            }
+            else if (mp.RecommendedAction == RecommendedActionType.CheckMoisture)
+            {
+                AddTask(
+                    CareTaskCategory.CheckMossPole,
+                    TaskPriority.Check,
+                    "Moosstab prüfen",
+                    mp.RecommendationReason,
+                    mp.DataBasisLabel,
+                    "Erledigt durch eine manuelle Moosstab-Kontrolle oder ein Moosstab-Gießereignis (unabhängig vom Topf).");
+            }
         }
 
         return tasks;

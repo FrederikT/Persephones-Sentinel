@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatActionLabel,
   formatCareEventTypeLabel,
+  formatCareTargetLabel,
   formatFertilizerTypeLabel,
   formatGrowthPhaseLabel,
   formatMoistureDataSourceLabel,
@@ -54,5 +55,10 @@ describe('plant.models formatting helpers', () => {
     expect(formatTaskPriorityLabel('CareRecommended')).toBe('Pflege empfohlen');
     expect(formatTaskPriorityLabel('Check')).toBe('Kontrolle');
     expect(formatTaskPriorityLabel('Info')).toBe('Information');
+  });
+
+  it('maps care target labels cleanly for pot and moss pole', () => {
+    expect(formatCareTargetLabel('Pot')).toBe('Topf');
+    expect(formatCareTargetLabel('MossPole')).toBe('Moosstab');
   });
 });

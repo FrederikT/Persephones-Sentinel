@@ -8,7 +8,8 @@ public sealed record RecordManualCheckRequest(
     MoistureStatus MoistureStatus,
     DateTimeOffset? ObservedAtUtc,
     string? CheckMethod,
-    string? Notes);
+    string? Notes,
+    CareTarget Target = CareTarget.Pot);
 
 public sealed record ManualCheckDto(
     Guid Id,
@@ -18,4 +19,5 @@ public sealed record ManualCheckDto(
     DateTimeOffset RecordedAtUtc,
     string? CheckMethod,
     MoistureStatus MoistureStatus,
-    string? Notes);
+    string? Notes,
+    CareTarget Target = CareTarget.Pot);

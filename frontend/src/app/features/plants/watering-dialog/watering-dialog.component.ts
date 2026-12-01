@@ -4,10 +4,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { RecordWateringRequest } from '../../../core/models/plant.models';
+import { MatSelectModule } from '@angular/material/select';
+import { CareTarget, RecordWateringRequest } from '../../../core/models/plant.models';
 
 export interface WateringDialogData {
   plantLabel: string;
+  hasMossPole?: boolean;
+  defaultTarget?: CareTarget;
 }
 
 function toLocalDateTimeInputValue(date: Date): string {
@@ -23,6 +26,7 @@ function toLocalDateTimeInputValue(date: Date): string {
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
     MatButtonModule
   ],
   template: `
@@ -33,6 +37,16 @@ function toLocalDateTimeInputValue(date: Date): string {
         <p class="ps-watering-form__intro">
           Für <strong>{{ data.plantLabel }}</strong>. Wassermenge und Notiz sind optional; rückwirkende Zeitpunkte sind möglich.
         </p>
+
+        @if (data.hasMossPole) {
+          <mat-form-field appearance="outline">
+            <mat-label>Pflegeziel</mat-label>
+            <mat-select formControlName="target" required>
+              <mat-option value="Pot">Topf / Substrat</mat-option>
+              <mat-option value="MossPole">Moosstab</mat-option>
+            </mat-select>
+          </mat-form-field>
+        }
 
         <mat-form-field appearance="outline">
           <mat-label>Zeitpunkt</mat-label>
@@ -79,6 +93,7 @@ export class WateringDialogComponent {
   readonly data = inject<WateringDialogData>(MAT_DIALOG_DATA);
 
   readonly form = this.fb.group({
+    target: [(this.data.hasMossPole && this.data.defaultTarget ? this.data.defaultTarget : 'Pot') as CareTarget, Validators.required],
     occurredAtLocal: [toLocalDateTimeInputValue(new Date()), Validators.required],
     waterAmountMl: [null as number | null, [Validators.min(1), Validators.max(50000)]],
     notes: ['']
@@ -101,7 +116,8 @@ export class WateringDialogComponent {
     this.dialogRef.close({
       occurredAtUtc,
       waterAmountMl: amount,
-      notes: raw.notes?.trim() || null
+      notes: raw.notes?.trim() || null,
+      target: this.data.hasMossPole ? (raw.target ?? 'Pot') : 'Pot'
     });
   }
 }

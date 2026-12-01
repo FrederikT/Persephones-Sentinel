@@ -8,9 +8,11 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CareEvent,
+  CareTarget,
   PlantDetail,
   formatActionLabel,
   formatCareEventTypeLabel,
+  formatCareTargetLabel,
   formatGrowthPhaseLabel,
   formatMoisturePreferenceLabel,
   formatMoistureStatusLabel,
@@ -175,6 +177,70 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </div>
       </section>
 
+      @if (p.hasMossPole && p.assessment.mossPole; as mp) {
+        <section class="ps-detail-hero ps-card ps-mosspole-card" aria-label="Moosstab-Status">
+          <div class="ps-detail-hero__top">
+            <div>
+              <h2 class="ps-mosspole-title">Moosstab</h2>
+              <p class="ps-detail-subtitle">
+                {{ formatSubstrate(mp.substrateType) }}
+                @if (mp.checkIntervalDays) {
+                  · Kontrolle alle {{ mp.checkIntervalDays }} Tage
+                }
+              </p>
+            </div>
+
+            <div class="ps-detail-hero__badges">
+              <span
+                class="ps-badge"
+                [class.ps-badge--unknown]="mp.moistureStatus === 'Unknown'"
+                [class.ps-badge--check]="mp.moistureStatus === 'Dry' || mp.moistureStatus === 'TooWet'"
+                [class.ps-badge--ok]="mp.moistureStatus === 'Optimal' || mp.moistureStatus === 'Moist' || mp.moistureStatus === 'SlightlyMoist'">
+                {{ formatMoisture(mp.moistureStatus) }}
+              </span>
+              @if (!p.isArchived) {
+                <span
+                  class="ps-badge"
+                  [class.ps-badge--check]="mp.recommendedAction === 'CheckMoisture' || mp.recommendedAction === 'Water' || mp.recommendedAction === 'HoldWatering'"
+                  [class.ps-badge--ok]="mp.recommendedAction === 'None'">
+                  {{ formatAction(mp.recommendedAction) }}
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="ps-assessment-box">
+            <strong>Moosstab-Einschätzung ({{ mp.dataBasisLabel }}):</strong>
+            <p>{{ mp.recommendationReason }}</p>
+            <p class="ps-assessment-box__hint">
+              <mat-icon aria-hidden="true">water_drop</mat-icon>
+              @if (mp.lastWateredAtUtc) {
+                Moosstab zuletzt gegossen: {{ mp.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+              } @else {
+                Moosstab noch nicht separat gegossen
+              }
+            </p>
+          </div>
+
+          @if (!p.isArchived) {
+            <div class="ps-detail-actions">
+              <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="quickWater(p, 'MossPole')">
+                <mat-icon>water_drop</mat-icon>
+                Moosstab gegossen
+              </button>
+              <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openManualCheckDialog(p, 'MossPole')">
+                <mat-icon>opacity</mat-icon>
+                Moosstab prüfen
+              </button>
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="openWateringDialog(p, 'MossPole')">
+                <mat-icon>schedule</mat-icon>
+                Moosstab mit Details
+              </button>
+            </div>
+          }
+        </section>
+      }
+
       <div class="ps-detail-columns">
         <section class="ps-card ps-detail-section">
           <h2>Stammdaten, Gefäß & Substrat</h2>
@@ -299,7 +365,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               @for (check of p.manualChecks; track check.id) {
                 <li class="ps-history-item">
                   <div class="ps-history-item__head">
-                    <strong>{{ formatMoisture(check.moistureStatus) }}</strong>
+                    <strong>
+                      {{ formatMoisture(check.moistureStatus) }}
+                      @if (check.target === 'MossPole') {
+                        <span class="ps-inline-tag">{{ formatCareTarget(check.target) }}</span>
+                      }
+                    </strong>
                     <span>{{ check.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
                   </div>
                   @if (check.checkMethod) {
@@ -326,6 +397,9 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                   <div class="ps-history-item__head">
                     <strong>
                       {{ formatCareEventType(event.eventType, event.customEventLabel) }}
+                      @if (event.target === 'MossPole') {
+                        <span class="ps-inline-tag">{{ formatCareTarget(event.target) }}</span>
+                      }
                       @if (event.isCancelled) {
                         <span class="ps-badge ps-badge--archived">Storniert</span>
                       }
@@ -403,6 +477,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
     .ps-detail-hero {
       padding: 1.25rem;
       margin-bottom: 1rem;
+    }
+
+    .ps-mosspole-title {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--ps-brand);
     }
 
     .ps-detail-hero__top {
@@ -588,6 +668,7 @@ export class PlantDetailComponent implements OnInit {
   readonly formatMoisture = formatMoistureStatusLabel;
   readonly formatAction = formatActionLabel;
   readonly formatCareEventType = formatCareEventTypeLabel;
+  readonly formatCareTarget = formatCareTargetLabel;
   readonly formatSensorSuitability = formatSensorSuitabilityLabel;
   readonly formatSensorFreshness = formatSensorFreshnessLabel;
   readonly formatMoisturePreference = formatMoisturePreferenceLabel;
@@ -622,18 +703,19 @@ export class PlantDetailComponent implements OnInit {
     });
   }
 
-  quickWater(plant: PlantDetail): void {
+  quickWater(plant: PlantDetail, target: CareTarget = 'Pot'): void {
     if (this.busy()) {
       return;
     }
 
     this.busy.set(true);
     this.api
-      .recordWatering(plant.id, { occurredAtUtc: null, waterAmountMl: null, notes: null })
+      .recordWatering(plant.id, { occurredAtUtc: null, waterAmountMl: null, notes: null, target })
       .subscribe({
         next: () => {
           this.busy.set(false);
-          this.snackBar.open('Gießen protokolliert.', 'OK', { duration: 3000 });
+          const msg = target === 'MossPole' ? 'Moosstab-Gießen protokolliert.' : 'Gießen protokolliert.';
+          this.snackBar.open(msg, 'OK', { duration: 3000 });
           this.loadPlant();
         },
         error: () => {
@@ -643,7 +725,7 @@ export class PlantDetailComponent implements OnInit {
       });
   }
 
-  openManualCheckDialog(plant: PlantDetail): void {
+  openManualCheckDialog(plant: PlantDetail, defaultTarget: CareTarget = 'Pot'): void {
     if (this.busy()) {
       return;
     }
@@ -652,7 +734,9 @@ export class PlantDetailComponent implements OnInit {
       data: {
         plantId: plant.id,
         plantLabel: plant.primaryLabel,
-        recommendedCheckMethod: plant.assessment.effectiveProfile.recommendedCheckMethod
+        recommendedCheckMethod: plant.assessment.effectiveProfile.recommendedCheckMethod,
+        hasMossPole: plant.hasMossPole,
+        defaultTarget
       }
     });
 
@@ -735,13 +819,17 @@ export class PlantDetailComponent implements OnInit {
     });
   }
 
-  openWateringDialog(plant: PlantDetail): void {
+  openWateringDialog(plant: PlantDetail, defaultTarget: CareTarget = 'Pot'): void {
     if (this.busy()) {
       return;
     }
 
     const ref = this.dialog.open(WateringDialogComponent, {
-      data: { plantLabel: plant.primaryLabel }
+      data: {
+        plantLabel: plant.primaryLabel,
+        hasMossPole: plant.hasMossPole,
+        defaultTarget
+      }
     });
 
     ref.afterClosed().subscribe((payload) => {

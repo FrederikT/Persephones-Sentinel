@@ -79,6 +79,13 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.Property<bool?>("RepottingPreFertilized")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Pot");
+
                     b.Property<string>("UpdatedAtUtc")
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");
@@ -247,6 +254,13 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Pot");
 
                     b.HasKey("Id");
 
@@ -439,12 +453,27 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("HasMossPole")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("LocationName")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("MossPoleCheckIntervalDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MossPoleSubstrateType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("SphagnumMoss");
 
                     b.Property<string>("Nickname")
                         .HasMaxLength(120)

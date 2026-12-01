@@ -55,10 +55,13 @@ public sealed class PlantService
             plantIds,
             containerIds,
             cancellationToken);
+        var latestMossChecks = await _manualCheckRepository.GetLatestMossPoleForPlantsAsync(
+            plantIds,
+            cancellationToken);
         var recentChecksByTarget = await _manualCheckRepository.GetRecentForTargetsAsync(
             plantIds,
             containerIds,
-            nowUtc.AddDays(-90),
+            nowUtc.AddDays(-CareTaskEvaluator.AdaptiveHistoryWindowDays),
             cancellationToken);
         var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
             plantIds,
@@ -69,9 +72,10 @@ public sealed class PlantService
             .Select(plant =>
             {
                 var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
+                latestMossChecks.TryGetValue(plant.Id, out var latestMossCheck);
                 var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
                 var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
-                return MapSummary(plant, nowUtc, latestCheck, recentChecks, activeSensor);
+                return MapSummary(plant, nowUtc, latestCheck, latestMossCheck, recentChecks, activeSensor);
             })
             .OrderBy(p => p.IsArchived)
             .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true || p.Assessment.RecommendedAction == RecommendedActionType.HoldWatering)
@@ -115,7 +119,10 @@ public sealed class PlantService
             request.Notes,
             nowUtc,
             request.SpeciesProfileId,
-            request.ContainerId);
+            request.ContainerId,
+            request.HasMossPole,
+            request.MossPoleSubstrateType,
+            request.MossPoleCheckIntervalDays);
 
         await _repository.AddAsync(plant, cancellationToken);
         await _repository.SaveChangesAsync(cancellationToken);
@@ -151,7 +158,10 @@ public sealed class PlantService
             request.Notes,
             nowUtc,
             request.SpeciesProfileId,
-            request.ContainerId);
+            request.ContainerId,
+            request.HasMossPole,
+            request.MossPoleSubstrateType,
+            request.MossPoleCheckIntervalDays);
 
         await _repository.SaveChangesAsync(cancellationToken);
 
@@ -215,7 +225,8 @@ public sealed class PlantService
             request.OccurredAtUtc,
             request.WaterAmountMl,
             request.Notes,
-            nowUtc);
+            nowUtc,
+            request.Target);
 
         await _repository.SaveChangesAsync(cancellationToken);
 
@@ -239,10 +250,11 @@ public sealed class PlantService
             containerIds,
             cancellationToken);
 
-        var latestCheck = manualChecks.FirstOrDefault();
+        var latestCheck = manualChecks.FirstOrDefault(c => c.Target == CareTarget.Pot);
+        var latestMossCheck = manualChecks.FirstOrDefault(c => c.Target == CareTarget.MossPole);
         var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
 
-        return MapDetail(plant, nowUtc, manualChecks, latestCheck, activeSensor);
+        return MapDetail(plant, nowUtc, manualChecks, latestCheck, latestMossCheck, activeSensor);
     }
 
     private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(
@@ -292,6 +304,7 @@ public sealed class PlantService
         Plant plant,
         DateTimeOffset nowUtc,
         ManualCheck? latestManualCheck,
+        ManualCheck? latestMossPoleManualCheck,
         IReadOnlyList<ManualCheck> recentManualChecks,
         ActiveSensorSnapshot? activeSensor)
     {
@@ -299,7 +312,7 @@ public sealed class PlantService
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
         var assessment = PlantCareEvaluator.Evaluate(
-            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, recentManualChecks));
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, recentManualChecks, latestMossPoleManualCheck));
 
         return new PlantSummaryDto(
             plant.Id,
@@ -316,7 +329,10 @@ public sealed class PlantService
             plant.GetEffectiveSubstrateType(),
             plant.IsArchived,
             plant.CreatedAtUtc,
-            MapAssessment(assessment));
+            MapAssessment(assessment),
+            plant.HasMossPole,
+            plant.MossPoleSubstrateType,
+            plant.MossPoleCheckIntervalDays);
     }
 
     private static PlantDetailDto MapDetail(
@@ -324,13 +340,14 @@ public sealed class PlantService
         DateTimeOffset nowUtc,
         IReadOnlyList<ManualCheck> manualChecks,
         ManualCheck? latestManualCheck,
+        ManualCheck? latestMossPoleManualCheck,
         ActiveSensorSnapshot? activeSensor)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
         var assessment = PlantCareEvaluator.Evaluate(
-            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, manualChecks));
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, manualChecks, latestMossPoleManualCheck));
 
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
@@ -414,7 +431,10 @@ public sealed class PlantService
             locationHistory,
             careEvents,
             manualChecks.Select(ManualCheckService.Map).ToList(),
-            activeSensorDto);
+            activeSensorDto,
+            plant.HasMossPole,
+            plant.MossPoleSubstrateType,
+            plant.MossPoleCheckIntervalDays);
     }
 
     private static PlantCareAssessmentDto MapAssessment(PlantCareAssessment assessment) =>
@@ -463,7 +483,20 @@ public sealed class PlantService
                     assessment.AdaptiveInterval.IsEnabled,
                     assessment.AdaptiveInterval.WasAdjusted,
                     assessment.AdaptiveInterval.BlockedByGuardrail,
-                    assessment.AdaptiveInterval.Explanation));
+                    assessment.AdaptiveInterval.Explanation),
+            assessment.MossPole is null
+                ? null
+                : new MossPoleAssessmentDto(
+                    assessment.MossPole.SubstrateType,
+                    assessment.MossPole.CheckIntervalDays,
+                    assessment.MossPole.MoistureStatus,
+                    assessment.MossPole.MoistureDataSource,
+                    assessment.MossPole.RecommendedAction,
+                    assessment.MossPole.DataBasisLabel,
+                    assessment.MossPole.RecommendationReason,
+                    assessment.MossPole.LastWateredAtUtc,
+                    assessment.MossPole.DaysSinceLastWatering,
+                    assessment.MossPole.MoistureObservedAtUtc));
 
     public static CareEventDto MapCareEvent(CareEvent e, string? fertilizerNameOverride = null) =>
         new(
@@ -485,5 +518,6 @@ public sealed class PlantService
             e.Notes,
             e.IsCancelled,
             e.CancelledAtUtc,
-            e.CancellationReason);
+            e.CancellationReason,
+            e.Target);
 }

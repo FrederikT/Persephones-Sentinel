@@ -45,6 +45,7 @@ Persephone's Sentinel verwaltet Zimmerpflanzen und unterstützt bei deren Pflege
 | PS-PL-009 | MUSS / V1.0 | Substrat pro Pflanze bzw. gemeinsamem Gefäß erfassen | Der dokumentierte Substrattyp ist in der Detailansicht ersichtlich und wird bei Empfehlungen berücksichtigt. |
 | PS-PL-010 | MUSS / V1.0 | Pflanzen- und Gefäßdaten fachlich voneinander trennen | Gemeinsame Eigenschaften (z. B. Substrat/Feuchtigkeit) werden nicht fälschlich als unabhängige Messung jeder Pflanze behandelt. |
 | PS-PL-011 | SOLL / V1.0 | Konflikte bei unterschiedlichen Feuchtigkeitsansprüchen innerhalb eines gemeinsamen Gefäßes anzeigen | Das System weist auf widersprüchliche Anforderungen hin, statt einen unbegründeten Optimalwert zu errechnen. |
+| PS-PL-012 | MUSS / V1.0 | Optionalen Moosstab pro Pflanze konfigurieren | Eine Pflanze kann mit oder ohne Moosstab (optional eigenes Substrat, Standard Sphagnum, und eigenes Kontrollintervall) geführt werden; Aktivieren/Deaktivieren verändert Topfsubstrat und bestehende Topf-Historie nicht. |
 
 ### 2.2 Pflanzenprofile und lokale Wissensbasis
 
@@ -77,6 +78,7 @@ Persephone's Sentinel verwaltet Zimmerpflanzen und unterstützt bei deren Pflege
 | PS-SE-011 | MUSS / V1.0 | Sensorwechsel ohne falsche Messkurvenkontinuität | Geräte- und Kalibrierungswechsel sind bei der Interpretation historischer Daten erkennbar. |
 | PS-SE-012 | MUSS / V1.0 | Unterschiedliche Substrate und Messverfahren berücksichtigen | Bei Orchideenrinde, sehr grobem Aroid-Mix, Sphagnum, Blähton/LECA oder Reservoirsystemen kann die Sensoreignung abweichen; die Software erzwingt keinen ungeeigneten Standard-Messmodus. |
 | PS-SE-013 | SOLL / V1.0 | Auffällige Sensordaten zurückhaltend behandeln | Fehlende, veraltete oder offensichtlich ungültige Werte lösen keine scheinbar sichere Gießempfehlung aus. |
+| PS-SE-014 | MUSS / V1.0 | Manuelle Feuchtigkeitskontrollen getrennt für Topf und Moosstab erfassen | Bei Pflanzen mit Moosstab lässt sich eine Kontrolle gezielt dem Topf oder dem Moosstab zuordnen; eine Moosstab-Kontrolle überschreibt nicht den Feuchtigkeitsstatus des Topfes. |
 
 **Fachliche Einschränkung:** Kapazitive Sensoren messen die elektrischen Eigenschaften ihres unmittelbaren Umfelds. Kontakt, Substratstruktur und Kalibrierung beeinflussen die Aussagekraft. Eine Sensorart ist daher nicht automatisch für jede Topfkultur geeignet. Die konkrete Hardwareauswahl bleibt offen.
 
@@ -97,6 +99,7 @@ Persephone's Sentinel verwaltet Zimmerpflanzen und unterstützt bei deren Pflege
 | PS-CA-011 | MUSS / V1.0 | Betroffene Pflanzen vor Sammelaktion anzeigen | Vor dem Bestätigen ist ersichtlich, für welche Pflanzen Einträge entstehen. |
 | PS-CA-012 | MUSS / V1.0 | Individuelle Abweichungen bei Sammelaktionen erhalten | Eine Sammeldüngung erzwingt keine identische Dosierung für alle Pflanzen. |
 | PS-CA-013 | SOLL / V1.0 | Fehlbedienungen korrigierbar machen | Falsch erfasste Aktionen lassen sich bearbeiten oder rückgängig machen, ohne bestehende Historie unkontrolliert zu beschädigen. |
+| PS-CA-014 | MUSS / V1.0 | Gießen getrennt für Topf und Moosstab protokollieren (inkl. optionaler Menge, Rückdatierung und Sammelaktionen) | Ein Moosstab-Gießereignis wird mit Ziel „Moosstab“ gespeichert und verändert weder das letzte Topf-Gießdatum noch den Topf-Gießzyklus – und umgekehrt. |
 
 ### 2.5 Empfehlungssystem und Lernlogik
 
@@ -114,6 +117,7 @@ Persephone's Sentinel verwaltet Zimmerpflanzen und unterstützt bei deren Pflege
 | PS-RE-010 | MUSS / V1.0 | Empfehlungen bei widersprüchlichen Gefäßanforderungen begrenzen | Pflegekonflikt wird sichtbar, statt scheinbar optimale gemeinsame Zielwerte auszugeben. |
 | PS-RE-011 | MUSS / V1.0 | Fehlende/alte Messungen und unvollständige Profile berücksichtigen | Automatische Empfehlungen werden abgeschwächt oder durch Kontrollhinweise ersetzt. |
 | PS-RE-012 | SOLL / V1.0 | Individuelle Pflegepräferenzen und Intervalle manuell überschreibbar | Nutzer kann vom Vorschlag abweichen, ohne den allgemeinen Artenkatalog zu verändern. |
+| PS-RE-013 | MUSS / V1.0 | Eigenständiger Feuchtigkeitsstatus, Kontrollzyklus und Aufgaben für den Moosstab | Bei aktivem Moosstab werden Status, Empfehlung, Aufgaben und Wiedervorlagen (Snooze) unabhängig vom Topf berechnet und erledigt; archivierte Pflanzen erzeugen auch für den Moosstab keine neuen Aufgaben. |
 
 ### 2.6 Dashboard und Interaktion
 
@@ -248,7 +252,7 @@ Das Raumklima-Projekt darf denselben Datensammler oder Sensor-Transport nutzen, 
 
 ## 6. Fachliches Datenmodell (konzeptionell)
 
-**Pflanze (`Plant`)**: ID, Spitzname (optional), Art-/Profilreferenz (optional), Aktiv-/Archivstatus, Standortreferenz, Gefäßreferenz (optional), Datum der Anlage und Historie.
+**Pflanze (`Plant`)**: ID, Spitzname (optional), Art-/Profilreferenz (optional), Aktiv-/Archivstatus, Standortreferenz, Gefäßreferenz (optional), optionale Moosstab-Konfiguration (aktiv, Substrattyp z. B. Sphagnum, eigenes Kontrollintervall), Datum der Anlage und Historie.
 
 **Artprofil (`SpeciesProfile`)**: botanischer und ggf. deutscher Name, Feuchtigkeitspräferenz, Kontrollmethoden, Düngehinweise, mögliche Wachstumsphasen, geeignete Substrate, Datenherkunft, Unsicherheiten.
 
@@ -266,9 +270,9 @@ Das Raumklima-Projekt darf denselben Datensammler oder Sensor-Transport nutzen, 
 
 **Messung (`Measurement`)**: Sensoridentität, Zeitpunkt, Rohwert, ggf. abgeleiteter Status, Qualität/Alter/Kalibrierungsbezug.
 
-**Manuelle Kontrolle (`ManualCheck`)**: Pflanze/Gefäß, Zeitpunkt, verwendete Kontrollmethode, Antworten/qualitativer Zustand und optionale Notiz.
+**Manuelle Kontrolle (`ManualCheck`)**: Pflanze/Gefäß, Pflegeziel (Topf oder Moosstab), Zeitpunkt, verwendete Kontrollmethode, Antworten/qualitativer Zustand und optionale Notiz.
 
-**Pflegeereignis (`CareEvent`)**: Typ (Gießen, Düngen, Umtopfen, Schnitt, Sonstiges), Zeitpunkt, betroffene Pflanzen/Gefäß, optionale Menge/Dosierung, Freitext und ggf. zugeordnete Bilder.
+**Pflegeereignis (`CareEvent`)**: Typ (Gießen, Düngen, Umtopfen, Schnitt, Sonstiges), Pflegeziel (Topf oder Moosstab), Zeitpunkt, betroffene Pflanzen/Gefäß, optionale Menge/Dosierung, Freitext und ggf. zugeordnete Bilder.
 
 **Dünger (`Fertilizer`)**: Name, Typ, optionales NPK, optionale Wirkungsdauer und Dosierungsinformation.
 
@@ -304,6 +308,7 @@ Die Bezeichnungen sind fachliche Entitäten, **keine verbindlichen Datenbanktabe
 | PS-RU-016 | Später importiertes altes Foto | Sortierung nach Aufnahmedatum, Uploadzeit separat erhalten. |
 | PS-RU-017 | Backup-Restore mit Bildern | Datensätze und Originaldateien dürfen nicht voneinander getrennt wiederhergestellt werden. |
 | PS-RU-018 | Keine Internetverbindung, lokaler Server erreichbar | Lokal verfügbare Kernfunktionen dürfen nicht allein durch externe Profile/API-Dienste blockieren. |
+| PS-RU-019 | Getrenntes Gießen/Kontrollieren von Topf und Moosstab | Ereignisse und Kontrollen am Moosstab verändern Topf-Status, Topf-Gießdatum und Topf-Aufgaben nicht (und umgekehrt). Ohne aktiven Moosstab sind neue Moosstab-Aktionen unzulässig; bestehende Historie bleibt bei Deaktivierung erhalten. |
 
 ## 8. Außerhalb V1.0: Zukunftsfunktionen
 
@@ -371,6 +376,8 @@ Die folgenden Punkte müssen vor oder während der Implementierungsplanung entsc
 **QS-15 – PWA auf Mobilgeräten:** Die Oberfläche ist auf einem üblichen Smartphone-Viewport voll bedienbar und kann in einem unterstützten Browser als PWA installiert werden. Vollständige Offline-Synchronisation wird dabei nicht vorausgesetzt.
 
 **QS-16 – Migration und Restart:** Ein Update auf eine neue Datenbankschemaversion erhält vorhandene Pflanzen, Pflegeereignisse und Fotos; Neustart der Container löscht keine persistenten Daten.
+
+**QS-17 – Getrennte Moosstab-Bewässerung:** Eine Monstera mit aktiviertem Moosstab (z. B. Sphagnum, eigenes Intervall) wird am Moosstab gegossen; das letzte Topf-Gießdatum und offene Topf-Aufgaben bleiben unverändert, während der Moosstab-Zyklus aktualisiert wird. Eine manuelle Kontrolle „Trocken“ am Moosstab erzeugt eine eigenständige Moosstab-Gießempfehlung, ohne den Topf als trocken auszuweisen.
 
 ## 12. Abschlussstatus und weiterer Ablauf
 

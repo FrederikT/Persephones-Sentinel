@@ -46,6 +46,12 @@ public sealed class ManualCheckService
                 throw new DomainValidationException(
                     "Für eine archivierte Pflanze kann keine neue manuelle Feuchtigkeitskontrolle erfasst werden.");
             }
+
+            if (request.Target == Domain.Enums.CareTarget.MossPole && !plant.HasMossPole)
+            {
+                throw new DomainValidationException(
+                    "Für diese Pflanze ist kein Moosstab aktiviert. Eine Moosstab-Kontrolle ist erst nach Aktivierung möglich.");
+            }
         }
         else if (request.ContainerId.HasValue)
         {
@@ -63,7 +69,8 @@ public sealed class ManualCheckService
             request.ObservedAtUtc,
             request.CheckMethod,
             request.Notes,
-            _clock.UtcNow);
+            _clock.UtcNow,
+            request.Target);
 
         await _manualCheckRepository.AddAsync(check, cancellationToken);
         await _manualCheckRepository.SaveChangesAsync(cancellationToken);
@@ -101,5 +108,6 @@ public sealed class ManualCheckService
             c.RecordedAtUtc,
             c.CheckMethod,
             c.MoistureStatus,
-            c.Notes);
+            c.Notes,
+            c.Target);
 }

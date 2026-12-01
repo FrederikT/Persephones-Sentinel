@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -36,7 +37,8 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
-    MatButtonModule
+    MatButtonModule,
+    MatCheckboxModule
   ],
   template: `
     <h2 mat-dialog-title>{{ isEdit ? 'Pflanze bearbeiten' : 'Neue Pflanze anlegen' }}</h2>
@@ -104,6 +106,28 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
           <mat-label>Substratnotiz (optional)</mat-label>
           <input matInput formControlName="substrateNotes" placeholder="z. B. Pinienrinde + Perlit" maxlength="2000" />
         </mat-form-field>
+
+        <div class="ps-form-grid__full">
+          <mat-checkbox formControlName="hasMossPole">
+            Pflanze hat einen eigenen Moosstab (getrennter Gieß- & Kontrollzyklus)
+          </mat-checkbox>
+        </div>
+
+        @if (form.controls.hasMossPole.value) {
+          <mat-form-field appearance="outline">
+            <mat-label>Moosstab-Substrat</mat-label>
+            <mat-select formControlName="mossPoleSubstrateType">
+              @for (opt of substrateOptions; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Moosstab-Kontrollintervall (Tage, 1–60)</mat-label>
+            <input matInput type="number" step="1" min="1" max="60" formControlName="mossPoleCheckIntervalDays" placeholder="Standard: 3" />
+          </mat-form-field>
+        }
 
         <mat-form-field appearance="outline" class="ps-form-grid__full">
           <mat-label>Notizen (optional)</mat-label>
@@ -173,6 +197,12 @@ export class PlantFormDialogComponent implements OnInit {
       locationName: [this.data?.plant?.locationName ?? ''],
       substrateType: [this.data?.plant?.substrateType ?? ('Unknown' as SubstrateType)],
       substrateNotes: [this.data?.plant?.substrateNotes ?? ''],
+      hasMossPole: [this.data?.plant?.hasMossPole ?? false],
+      mossPoleSubstrateType: [this.data?.plant?.mossPoleSubstrateType ?? ('SphagnumMoss' as SubstrateType)],
+      mossPoleCheckIntervalDays: [
+        this.data?.plant?.mossPoleCheckIntervalDays ?? (null as number | null),
+        [Validators.min(1), Validators.max(60), Validators.pattern(/^\d+$/)]
+      ],
       notes: [this.data?.plant?.notes ?? '']
     },
     { validators: [atLeastOneNameValidator] }
@@ -222,6 +252,15 @@ export class PlantFormDialogComponent implements OnInit {
     }
 
     const raw = this.form.getRawValue();
+    const mossPoleIntervalRaw = raw.mossPoleCheckIntervalDays;
+    const mossPoleCheckIntervalDays =
+      raw.hasMossPole &&
+      mossPoleIntervalRaw !== null &&
+      mossPoleIntervalRaw !== undefined &&
+      String(mossPoleIntervalRaw) !== ''
+        ? Number(mossPoleIntervalRaw)
+        : null;
+
     this.dialogRef.close({
       nickname: raw.nickname?.trim() || null,
       commonName: raw.commonName?.trim() || null,
@@ -231,7 +270,10 @@ export class PlantFormDialogComponent implements OnInit {
       substrateNotes: raw.substrateNotes?.trim() || null,
       notes: raw.notes?.trim() || null,
       speciesProfileId: raw.speciesProfileId ?? null,
-      containerId: raw.containerId ?? null
+      containerId: raw.containerId ?? null,
+      hasMossPole: Boolean(raw.hasMossPole),
+      mossPoleSubstrateType: raw.hasMossPole ? (raw.mossPoleSubstrateType ?? 'SphagnumMoss') : 'SphagnumMoss',
+      mossPoleCheckIntervalDays
     });
   }
 }

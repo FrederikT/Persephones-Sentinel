@@ -133,7 +133,16 @@ public enum CareTaskCategory
     HoldWateringWarning = 3,
     FertilizeCheck = 4,
     ContainerConflict = 5,
-    SensorAlert = 6
+    SensorAlert = 6,
+    CheckMossPole = 7,
+    WaterMossPole = 8,
+    HoldMossPoleWateringWarning = 9
+}
+
+public enum CareTarget
+{
+    Pot = 0,
+    MossPole = 1
 }
 
 public enum NotificationType

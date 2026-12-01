@@ -8,6 +8,8 @@ public sealed class Plant
     public const int MaxNameLength = 120;
     public const int MaxLocationLength = 100;
     public const int MaxNotesLength = 2000;
+    public const int DefaultMossPoleCheckIntervalDays = 3;
+    public const int MaxMossPoleCheckIntervalDays = 60;
 
     private readonly List<CareEvent> _careEvents = [];
     private readonly List<LocationHistoryEntry> _locationHistory = [];
@@ -25,6 +27,9 @@ public sealed class Plant
     public string? LocationName { get; private set; }
     public SubstrateType SubstrateType { get; private set; }
     public string? SubstrateNotes { get; private set; }
+    public bool HasMossPole { get; private set; }
+    public SubstrateType MossPoleSubstrateType { get; private set; } = SubstrateType.SphagnumMoss;
+    public int? MossPoleCheckIntervalDays { get; private set; }
     public string? Notes { get; private set; }
     public bool IsArchived { get; private set; }
     public DateTimeOffset? ArchivedAtUtc { get; private set; }
@@ -47,7 +52,10 @@ public sealed class Plant
         string? notes,
         DateTimeOffset nowUtc,
         Guid? speciesProfileId = null,
-        Guid? containerId = null)
+        Guid? containerId = null,
+        bool hasMossPole = false,
+        SubstrateType? mossPoleSubstrateType = null,
+        int? mossPoleCheckIntervalDays = null)
     {
         var normalizedNickname = NormalizeOptional(nickname, MaxNameLength, "Spitzname");
         var normalizedSpecies = NormalizeOptional(speciesName, MaxNameLength, "Botanischer Artname");
@@ -58,6 +66,11 @@ public sealed class Plant
         {
             throw new DomainValidationException("Ungültiger Substrattyp.");
         }
+
+        var (resolvedMossSubstrate, resolvedMossInterval) = ValidateMossPoleConfig(
+            hasMossPole,
+            mossPoleSubstrateType,
+            mossPoleCheckIntervalDays);
 
         var utcNow = nowUtc.ToUniversalTime();
         var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");
@@ -73,6 +86,9 @@ public sealed class Plant
             LocationName = normalizedLocation,
             SubstrateType = substrateType,
             SubstrateNotes = NormalizeOptional(substrateNotes, MaxNotesLength, "Substratnotiz"),
+            HasMossPole = hasMossPole,
+            MossPoleSubstrateType = resolvedMossSubstrate,
+            MossPoleCheckIntervalDays = resolvedMossInterval,
             Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen"),
             IsArchived = false,
             ArchivedAtUtc = null,
@@ -99,7 +115,10 @@ public sealed class Plant
         string? notes,
         DateTimeOffset nowUtc,
         Guid? speciesProfileId = null,
-        Guid? containerId = null)
+        Guid? containerId = null,
+        bool hasMossPole = false,
+        SubstrateType? mossPoleSubstrateType = null,
+        int? mossPoleCheckIntervalDays = null)
     {
         var normalizedNickname = NormalizeOptional(nickname, MaxNameLength, "Spitzname");
         var normalizedSpecies = NormalizeOptional(speciesName, MaxNameLength, "Botanischer Artname");
@@ -110,6 +129,11 @@ public sealed class Plant
         {
             throw new DomainValidationException("Ungültiger Substrattyp.");
         }
+
+        var (resolvedMossSubstrate, resolvedMossInterval) = ValidateMossPoleConfig(
+            hasMossPole,
+            mossPoleSubstrateType ?? MossPoleSubstrateType,
+            mossPoleCheckIntervalDays);
 
         var utcNow = nowUtc.ToUniversalTime();
         var normalizedLocation = NormalizeOptional(locationName, MaxLocationLength, "Standort");
@@ -129,6 +153,9 @@ public sealed class Plant
         LocationName = normalizedLocation;
         SubstrateType = substrateType;
         SubstrateNotes = NormalizeOptional(substrateNotes, MaxNotesLength, "Substratnotiz");
+        HasMossPole = hasMossPole;
+        MossPoleSubstrateType = resolvedMossSubstrate;
+        MossPoleCheckIntervalDays = resolvedMossInterval;
         Notes = NormalizeOptional(notes, MaxNotesLength, "Notizen");
         UpdatedAtUtc = utcNow;
 
@@ -213,12 +240,19 @@ public sealed class Plant
         int? preFertilizedDurationWeeks = null,
         SubstrateType? newSubstrateType = null,
         string? customEventLabel = null,
-        string? notes = null)
+        string? notes = null,
+        CareTarget target = CareTarget.Pot)
     {
         if (IsArchived)
         {
             throw new DomainValidationException(
                 "Für archivierte Pflanzen können keine neuen Pflegeereignisse erfasst werden.");
+        }
+
+        if (target == CareTarget.MossPole && !HasMossPole)
+        {
+            throw new DomainValidationException(
+                "Für diese Pflanze ist kein Moosstab aktiviert. Bitte Moosstab zuerst in den Pflanzenstammdaten aktivieren.");
         }
 
         var careEvent = CareEvent.Create(
@@ -234,7 +268,8 @@ public sealed class Plant
             newSubstrateType: newSubstrateType,
             customEventLabel: customEventLabel,
             notes: notes,
-            containerId: ContainerId);
+            containerId: target == CareTarget.Pot ? ContainerId : null,
+            target: target);
 
         _careEvents.Add(careEvent);
 
@@ -325,13 +360,15 @@ public sealed class Plant
         DateTimeOffset? occurredAtUtc,
         int? waterAmountMl,
         string? notes,
-        DateTimeOffset nowUtc) =>
+        DateTimeOffset nowUtc,
+        CareTarget target = CareTarget.Pot) =>
         RecordCareEvent(
             eventType: CareEventType.Watering,
             occurredAtUtc: occurredAtUtc,
             nowUtc: nowUtc,
             waterAmountMl: waterAmountMl,
-            notes: notes);
+            notes: notes,
+            target: target);
 
     public SubstrateType GetEffectiveSubstrateType() =>
         Container is not null ? Container.SubstrateType : SubstrateType;
@@ -357,6 +394,26 @@ public sealed class Plant
         }
 
         return null;
+    }
+
+    private static (SubstrateType Substrate, int? IntervalDays) ValidateMossPoleConfig(
+        bool hasMossPole,
+        SubstrateType? substrate,
+        int? intervalDays)
+    {
+        var resolvedSubstrate = substrate ?? SubstrateType.SphagnumMoss;
+        if (!Enum.IsDefined(resolvedSubstrate))
+        {
+            throw new DomainValidationException("Ungültiger Moosstab-Substrattyp.");
+        }
+
+        if (intervalDays.HasValue && (intervalDays.Value < 1 || intervalDays.Value > MaxMossPoleCheckIntervalDays))
+        {
+            throw new DomainValidationException(
+                $"Das Moosstab-Kontrollintervall muss zwischen 1 und {MaxMossPoleCheckIntervalDays} Tagen liegen.");
+        }
+
+        return (resolvedSubstrate == SubstrateType.Unknown && hasMossPole ? SubstrateType.SphagnumMoss : resolvedSubstrate, intervalDays);
     }
 
     private static void EnsureHasIdentifier(string? nickname, string? speciesName, string? commonName)

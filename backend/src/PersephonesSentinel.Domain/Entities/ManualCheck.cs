@@ -17,6 +17,7 @@ public sealed class ManualCheck
     public Guid Id { get; private set; }
     public Guid? PlantId { get; private set; }
     public Guid? ContainerId { get; private set; }
+    public CareTarget Target { get; private set; } = CareTarget.Pot;
     public DateTimeOffset ObservedAtUtc { get; private set; }
     public DateTimeOffset RecordedAtUtc { get; private set; }
     public string? CheckMethod { get; private set; }
@@ -30,7 +31,8 @@ public sealed class ManualCheck
         DateTimeOffset? observedAtUtc,
         string? checkMethod,
         string? notes,
-        DateTimeOffset recordedAtUtc)
+        DateTimeOffset recordedAtUtc,
+        CareTarget target = CareTarget.Pot)
     {
         var hasPlant = plantId.HasValue && plantId.Value != Guid.Empty;
         var hasContainer = containerId.HasValue && containerId.Value != Guid.Empty;
@@ -38,6 +40,17 @@ public sealed class ManualCheck
         {
             throw new DomainValidationException(
                 "Eine manuelle Feuchtigkeitskontrolle muss genau einer Pflanze oder einem gemeinsamen Pflanzgefäß zugeordnet sein.");
+        }
+
+        if (!Enum.IsDefined(target))
+        {
+            throw new DomainValidationException("Ungültiges Pflegeziel (CareTarget).");
+        }
+
+        if (target == CareTarget.MossPole && !hasPlant)
+        {
+            throw new DomainValidationException(
+                "Eine Moosstab-Feuchtigkeitskontrolle muss einer konkreten Pflanze zugeordnet sein.");
         }
 
         if (moistureStatus == MoistureStatus.Unknown)
@@ -67,6 +80,7 @@ public sealed class ManualCheck
             Id = Guid.NewGuid(),
             PlantId = hasPlant ? plantId : null,
             ContainerId = hasContainer ? containerId : null,
+            Target = target,
             ObservedAtUtc = observed,
             RecordedAtUtc = recorded,
             CheckMethod = normalizedMethod,

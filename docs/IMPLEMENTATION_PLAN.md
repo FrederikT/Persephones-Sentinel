@@ -110,6 +110,20 @@ PersephonesSentinel/
 
 ---
 
+### Meilenstein 5.5 – Getrennte Moosstab-Bewässerung & -Kontrolle
+**Ziel:** Optionale Moosstab-Unterstützung pro Pflanze als eigenständiges Pflegeziel (`CareTarget`: `Pot` vs. `MossPole`) mit getrenntem Substrat (Standard `SphagnumMoss`), eigenem Kontrollintervall, separaten Gießereignissen (inkl. Sammelaktionen), separaten manuellen Feuchtigkeitskontrollen sowie unabhängiger Moosstab-Zustandsbewertung und -Aufgaben (`CheckMossPole`, `WaterMossPole`, `HoldMossPoleWateringWarning`) ohne Beeinflussung des Topf-Zyklus. Bewusst **vor** M7 (Backup/Restore/Export) eingeordnet, damit das erweiterte Schema direkt vollständig im Export-/Backup-Format abgebildet wird.
+
+- **Abgedeckte Anforderungen:**
+  - `PS-PL-012` (optionale Moosstab-Konfiguration an der Pflanze)
+  - `PS-SE-014` (getrennte manuelle Feuchtigkeitskontrolle für Topf vs. Moosstab)
+  - `PS-CA-014` (getrenntes Gießen für Topf vs. Moosstab inkl. Menge, Rückdatierung & Sammelaktionen)
+  - `PS-RE-013` (eigenständiger Moosstab-Status, Kontrollzyklus, Aufgaben & Snooze)
+  - Geschäftsregel: `PS-RU-019`
+- **Verknüpfte Qualitätsszenarien:** `QS-17`
+- **Status:** Umgesetzt (`CareTarget` Topf vs. Moosstab, optionale Moosstab-Konfiguration an der Pflanze, getrennte Gießereignisse & Sammelaktionen, getrennte manuelle Feuchtigkeitskontrollen, unabhängige `MossPoleAssessment`-Bewertung & Moosstab-Aufgaben `CheckMossPole`/`WaterMossPole`/`HoldMossPoleWateringWarning`, Migration `AddMilestone55MossPoleSupport`, UI-Integration in Pflanzenformular, Detailansicht, Übersicht, Gieß-/Kontroll-/Sammelaktions-Dialogen)
+
+---
+
 ### Meilenstein 6 – Fotos, chronologische Galerie & Vorher-Nachher-Vergleich
 **Ziel:** Upload mehrerer Fotos pro Pflanze mit getrenntem Aufnahme- und Uploadzeitpunkt, Erhalt der Originaldatei, automatische Vorschaubilder, Fotonotizen, optionale Verknüpfung mit Pflegeereignissen, konfigurierbare Upload-Limits, Speicherübersicht und manueller Zwei-Bilder-Vergleich (ohne KI-Analyse).
 

@@ -50,7 +50,7 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         {
             var latestPlantIds = await _dbContext.ManualChecks
                 .AsNoTracking()
-                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value))
+                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value) && m.Target == CareTarget.Pot)
                 .GroupBy(m => m.PlantId!.Value)
                 .Select(g => g
                     .OrderByDescending(m => m.ObservedAtUtc)
@@ -79,7 +79,7 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         {
             var latestContainerIds = await _dbContext.ManualChecks
                 .AsNoTracking()
-                .Where(m => m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value))
+                .Where(m => m.ContainerId.HasValue && containerIds.Contains(m.ContainerId.Value) && m.Target == CareTarget.Pot)
                 .GroupBy(m => m.ContainerId!.Value)
                 .Select(g => g
                     .OrderByDescending(m => m.ObservedAtUtc)
@@ -107,6 +107,45 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, ManualCheck>> GetLatestMossPoleForPlantsAsync(
+        IReadOnlyCollection<Guid> plantIds,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, ManualCheck>();
+        if (plantIds.Count == 0)
+        {
+            return result;
+        }
+
+        var latestIds = await _dbContext.ManualChecks
+            .AsNoTracking()
+            .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value) && m.Target == CareTarget.MossPole)
+            .GroupBy(m => m.PlantId!.Value)
+            .Select(g => g
+                .OrderByDescending(m => m.ObservedAtUtc)
+                .ThenByDescending(m => m.RecordedAtUtc)
+                .Select(m => m.Id)
+                .First())
+            .ToListAsync(cancellationToken);
+
+        if (latestIds.Count > 0)
+        {
+            var checks = await _dbContext.ManualChecks
+                .AsNoTracking()
+                .Where(m => latestIds.Contains(m.Id))
+                .ToListAsync(cancellationToken);
+            foreach (var check in checks)
+            {
+                if (check.PlantId.HasValue)
+                {
+                    result[check.PlantId.Value] = check;
+                }
+            }
+        }
+
+        return result;
+    }
+
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>>> GetRecentForTargetsAsync(
         IReadOnlyCollection<Guid> plantIds,
         IReadOnlyCollection<Guid> containerIds,
@@ -120,7 +159,7 @@ public sealed class ManualCheckRepository : IManualCheckRepository
         {
             var plantChecks = await _dbContext.ManualChecks
                 .AsNoTracking()
-                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value) && m.ObservedAtUtc >= cutoff)
+                .Where(m => m.PlantId.HasValue && plantIds.Contains(m.PlantId.Value) && m.Target == CareTarget.Pot && m.ObservedAtUtc >= cutoff)
                 .OrderByDescending(m => m.ObservedAtUtc)
                 .ThenByDescending(m => m.RecordedAtUtc)
                 .ToListAsync(cancellationToken);

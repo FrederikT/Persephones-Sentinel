@@ -15,6 +15,9 @@ public interface IManualCheckRepository
         IReadOnlyCollection<Guid> plantIds,
         IReadOnlyCollection<Guid> containerIds,
         CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, ManualCheck>> GetLatestMossPoleForPlantsAsync(
+        IReadOnlyCollection<Guid> plantIds,
+        CancellationToken cancellationToken);
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<ManualCheck>>> GetRecentForTargetsAsync(
         IReadOnlyCollection<Guid> plantIds,
         IReadOnlyCollection<Guid> containerIds,

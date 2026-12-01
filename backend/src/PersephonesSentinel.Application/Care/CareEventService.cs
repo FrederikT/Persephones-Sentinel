@@ -53,7 +53,8 @@ public sealed class CareEventService
             preFertilizedDurationWeeks: request.PreFertilizedDurationWeeks,
             newSubstrateType: request.NewSubstrateType,
             customEventLabel: request.CustomEventLabel,
-            notes: request.Notes);
+            notes: request.Notes,
+            target: request.Target);
 
         await _plantRepository.SaveChangesAsync(cancellationToken);
         return PlantService.MapCareEvent(careEvent, fertilizer?.Name);
@@ -147,9 +148,15 @@ public sealed class CareEventService
 
         foreach (var plantId in distinctPlantIds)
         {
-            if (!plantsById.ContainsKey(plantId))
+            if (!plantsById.TryGetValue(plantId, out var targetPlant))
             {
                 throw new EntityNotFoundException("Pflanze", plantId);
+            }
+
+            if (request.Target == CareTarget.MossPole && !targetPlant.HasMossPole)
+            {
+                throw new DomainValidationException(
+                    $"Pflanze „{targetPlant.GetPrimaryLabel()}“ hat keinen aktivierten Moosstab – Sammelaktion abgebrochen.");
             }
         }
 
@@ -202,7 +209,8 @@ public sealed class CareEventService
                 waterAmountMl: effectiveWaterAmount,
                 fertilizerId: effectiveFertilizerId,
                 dosageText: effectiveDosage,
-                notes: effectiveNotes);
+                notes: effectiveNotes,
+                target: request.Target);
 
             var fertName = effectiveFertilizerId.HasValue
                 ? fertilizersById[effectiveFertilizerId.Value].Name

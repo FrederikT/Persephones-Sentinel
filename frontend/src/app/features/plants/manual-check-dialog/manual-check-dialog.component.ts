@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import {
+  CareTarget,
   MANUAL_MOISTURE_STATUS_OPTIONS,
   MoistureStatus,
   RecordManualCheckRequest
@@ -15,6 +16,8 @@ export interface ManualCheckDialogData {
   plantId: string;
   plantLabel: string;
   recommendedCheckMethod: string | null;
+  hasMossPole?: boolean;
+  defaultTarget?: CareTarget;
 }
 
 function notInFutureValidator(control: AbstractControl): ValidationErrors | null {
@@ -55,6 +58,16 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
           <p class="ps-method-hint">
             <strong>Empfohlene Kontrollmethode:</strong> {{ data.recommendedCheckMethod }}
           </p>
+        }
+
+        @if (data.hasMossPole) {
+          <mat-form-field appearance="outline">
+            <mat-label>Kontrollziel</mat-label>
+            <mat-select formControlName="target" required>
+              <mat-option value="Pot">Topf / Substrat</mat-option>
+              <mat-option value="MossPole">Moosstab</mat-option>
+            </mat-select>
+          </mat-form-field>
         }
 
         <mat-form-field appearance="outline">
@@ -134,6 +147,7 @@ export class ManualCheckDialogComponent {
   readonly statusOptions = MANUAL_MOISTURE_STATUS_OPTIONS;
 
   readonly form = this.fb.nonNullable.group({
+    target: [(this.data.hasMossPole && this.data.defaultTarget ? this.data.defaultTarget : 'Pot') as CareTarget, Validators.required],
     moistureStatus: ['SlightlyMoist' as MoistureStatus, Validators.required],
     observedAtLocal: ['', notInFutureValidator],
     checkMethod: [
@@ -159,7 +173,8 @@ export class ManualCheckDialogComponent {
       moistureStatus: v.moistureStatus,
       observedAtUtc,
       checkMethod: v.checkMethod.trim() || null,
-      notes: v.notes.trim() || null
+      notes: v.notes.trim() || null,
+      target: this.data.hasMossPole ? v.target : 'Pot'
     });
   }
 }

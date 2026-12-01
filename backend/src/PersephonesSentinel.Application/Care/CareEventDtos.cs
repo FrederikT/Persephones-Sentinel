@@ -12,7 +12,8 @@ public sealed record CreateCareEventRequest(
     int? PreFertilizedDurationWeeks = null,
     SubstrateType? NewSubstrateType = null,
     string? CustomEventLabel = null,
-    string? Notes = null);
+    string? Notes = null,
+    CareTarget Target = CareTarget.Pot);
 
 public sealed record UpdateCareEventRequest(
     DateTimeOffset OccurredAtUtc,
@@ -40,7 +41,8 @@ public sealed record BulkCareEventsRequest(
     Guid? DefaultFertilizerId,
     string? DefaultDosageText,
     string? DefaultNotes,
-    IReadOnlyList<BulkCareEventItemRequest> Items);
+    IReadOnlyList<BulkCareEventItemRequest> Items,
+    CareTarget Target = CareTarget.Pot);
 
 public sealed record BulkCareEventsResult(
     int CreatedCount,

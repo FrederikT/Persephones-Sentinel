@@ -28,13 +28,26 @@ public sealed record ActiveSensorSnapshot(
     SensorCalibration? ActiveCalibration,
     Measurement? LatestBatteryMeasurement);
 
+public sealed record MossPoleAssessment(
+    SubstrateType SubstrateType,
+    int CheckIntervalDays,
+    MoistureStatus MoistureStatus,
+    MoistureDataSource MoistureDataSource,
+    RecommendedActionType RecommendedAction,
+    string DataBasisLabel,
+    string RecommendationReason,
+    DateTimeOffset? LastWateredAtUtc,
+    int? DaysSinceLastWatering,
+    DateTimeOffset? MoistureObservedAtUtc);
+
 public sealed record PlantEvaluationContext(
     Plant Plant,
     DateTimeOffset AsOfUtc,
     ContainerConflictAssessment? ContainerConflict = null,
     ManualCheck? LatestManualCheck = null,
     ActiveSensorSnapshot? ActiveSensor = null,
-    IReadOnlyList<ManualCheck>? RecentManualChecks = null);
+    IReadOnlyList<ManualCheck>? RecentManualChecks = null,
+    ManualCheck? LatestMossPoleManualCheck = null);
 
 public sealed record PlantCareAssessment(
     MoistureStatus MoistureStatus,
@@ -57,7 +70,8 @@ public sealed record PlantCareAssessment(
     string? LatestMoistureUnit = null,
     bool IsSensorCalibrated = false,
     string? SensorSuitabilityWarning = null,
-    AdaptiveIntervalInfo? AdaptiveInterval = null);
+    AdaptiveIntervalInfo? AdaptiveInterval = null,
+    MossPoleAssessment? MossPole = null);
 
 public static class PlantCareEvaluator
 {
@@ -164,10 +178,14 @@ public static class PlantCareEvaluator
         var activeEvents = plant.CareEvents.Where(e => !e.IsCancelled).ToList();
 
         var lastWatering = activeEvents
-            .Where(e => e.EventType == CareEventType.Watering)
+            .Where(e => e.EventType == CareEventType.Watering && e.Target == CareTarget.Pot)
             .OrderByDescending(e => e.OccurredAtUtc)
             .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();
+
+        var mossPoleAssessment = plant.HasMossPole
+            ? EvaluateMossPole(plant, activeEvents, context.LatestMossPoleManualCheck, utcNow)
+            : null;
 
         var lastFertilizing = activeEvents
             .Where(e => e.EventType == CareEventType.Fertilizing)
@@ -234,13 +252,14 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         // Determine whether a recent manual check is still valid.
         // Per PS-NT-007 / PS-RU-013, a TooWet warning is NOT cleared by logging a watering event;
         // it stays active until a newer moisture evaluation confirms recovery.
-        var manualCheck = context.LatestManualCheck;
+        var manualCheck = context.LatestManualCheck is { Target: CareTarget.Pot } potCheck ? potCheck : null;
         var isManualCheckFresh = manualCheck is not null
             && (utcNow - manualCheck.ObservedAtUtc).TotalDays < checkIntervalDays
             && (!lastWateredAtUtc.HasValue
@@ -304,7 +323,8 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         if (moistureStatus != MoistureStatus.Unknown)
@@ -342,7 +362,8 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         // Defensive handling when an active sensor is assigned but cannot provide a reliable moisture status.
@@ -369,7 +390,8 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         var hasProfileGuidance = effectiveProfile.CheckIntervalDays.HasValue
@@ -402,7 +424,8 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         if (daysSinceLastWatering >= checkIntervalDays)
@@ -432,7 +455,8 @@ public static class PlantCareEvaluator
                 LatestMoistureUnit: sensorEval.Unit,
                 IsSensorCalibrated: sensorEval.IsCalibrated,
                 SensorSuitabilityWarning: suitabilityWarning,
-                AdaptiveInterval: adaptiveInterval);
+                AdaptiveInterval: adaptiveInterval,
+                MossPole: mossPoleAssessment);
         }
 
         return new PlantCareAssessment(
@@ -456,7 +480,123 @@ public static class PlantCareEvaluator
             LatestMoistureUnit: sensorEval.Unit,
             IsSensorCalibrated: sensorEval.IsCalibrated,
             SensorSuitabilityWarning: suitabilityWarning,
-            AdaptiveInterval: adaptiveInterval);
+            AdaptiveInterval: adaptiveInterval,
+            MossPole: mossPoleAssessment);
+    }
+
+    private static MossPoleAssessment EvaluateMossPole(
+        Plant plant,
+        IReadOnlyList<CareEvent> activeEvents,
+        ManualCheck? latestMossPoleCheck,
+        DateTimeOffset utcNow)
+    {
+        var intervalDays = plant.MossPoleCheckIntervalDays ?? Plant.DefaultMossPoleCheckIntervalDays;
+        var lastMossWatering = activeEvents
+            .Where(e => e.EventType == CareEventType.Watering && e.Target == CareTarget.MossPole)
+            .OrderByDescending(e => e.OccurredAtUtc)
+            .ThenByDescending(e => e.RecordedAtUtc)
+            .FirstOrDefault();
+
+        DateTimeOffset? lastWateredAtUtc = lastMossWatering?.OccurredAtUtc;
+        int? daysSinceLastWatering = lastWateredAtUtc.HasValue
+            ? Math.Max(0, (int)Math.Floor((utcNow - lastWateredAtUtc.Value).TotalDays))
+            : null;
+
+        if (plant.IsArchived)
+        {
+            return new MossPoleAssessment(
+                plant.MossPoleSubstrateType,
+                intervalDays,
+                MoistureStatus.Unknown,
+                MoistureDataSource.None,
+                RecommendedActionType.None,
+                "Archiviert",
+                "Pflanze ist archiviert – es werden keine neuen Moosstab-Aufgaben erzeugt.",
+                lastWateredAtUtc,
+                daysSinceLastWatering,
+                null);
+        }
+
+        var check = latestMossPoleCheck is { Target: CareTarget.MossPole } ? latestMossPoleCheck : null;
+        var isCheckFresh = check is not null
+            && (utcNow - check.ObservedAtUtc).TotalDays < intervalDays
+            && (!lastWateredAtUtc.HasValue
+                || check.ObservedAtUtc >= lastWateredAtUtc.Value
+                || check.MoistureStatus == MoistureStatus.TooWet);
+
+        if (isCheckFresh)
+        {
+            var status = check!.MoistureStatus;
+            var (action, reason) = status switch
+            {
+                MoistureStatus.Dry => (
+                    RecommendedActionType.Water,
+                    "Moosstab laut aktueller manueller Kontrolle trocken – Moosstab gezielt befeuchten/gießen."),
+                MoistureStatus.TooWet => (
+                    RecommendedActionType.HoldWatering,
+                    "Moosstab laut aktueller manueller Kontrolle sehr nass – bitte vorerst nicht weiter befeuchten."),
+                MoistureStatus.SlightlyMoist => (
+                    RecommendedActionType.CheckMoisture,
+                    "Moosstab nur noch leicht feucht – bald erneut prüfen oder nachbefeuchten."),
+                _ => (
+                    RecommendedActionType.None,
+                    "Moosstab laut aktueller manueller Kontrolle ausreichend feucht.")
+            };
+
+            return new MossPoleAssessment(
+                plant.MossPoleSubstrateType,
+                intervalDays,
+                status,
+                MoistureDataSource.ManualCheck,
+                action,
+                "Manuelle Kontrolle (Moosstab)",
+                reason,
+                lastWateredAtUtc,
+                daysSinceLastWatering,
+                check.ObservedAtUtc);
+        }
+
+        if (!lastWateredAtUtc.HasValue)
+        {
+            return new MossPoleAssessment(
+                plant.MossPoleSubstrateType,
+                intervalDays,
+                MoistureStatus.Unknown,
+                MoistureDataSource.None,
+                RecommendedActionType.CheckMoisture,
+                "Daten unzureichend",
+                "Noch kein Moosstab-Gießereignis und keine aktuelle Moosstab-Kontrolle vorhanden. Bitte Moosstab manuell prüfen.",
+                null,
+                null,
+                null);
+        }
+
+        if (daysSinceLastWatering >= intervalDays)
+        {
+            return new MossPoleAssessment(
+                plant.MossPoleSubstrateType,
+                intervalDays,
+                MoistureStatus.Unknown,
+                MoistureDataSource.None,
+                RecommendedActionType.CheckMoisture,
+                "Verlaufsgestützt (Moosstab)",
+                $"Moosstab zuletzt vor {daysSinceLastWatering} Tagen gegossen (Kontrollintervall: {intervalDays} Tage). Bitte Moosstab prüfen.",
+                lastWateredAtUtc,
+                daysSinceLastWatering,
+                null);
+        }
+
+        return new MossPoleAssessment(
+            plant.MossPoleSubstrateType,
+            intervalDays,
+            MoistureStatus.Unknown,
+            MoistureDataSource.None,
+            RecommendedActionType.None,
+            "Verlaufsgestützt (Moosstab)",
+            "Moosstab kürzlich gegossen – aktuell kein akuter Bedarf.",
+            lastWateredAtUtc,
+            daysSinceLastWatering,
+            null);
     }
 
     private sealed record SensorEvaluationResult(

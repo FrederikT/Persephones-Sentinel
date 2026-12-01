@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import {
   BulkCareEventsRequest,
   CareEventType,
+  CareTarget,
   Fertilizer,
   PlantSummary
 } from '../../../core/models/plant.models';
@@ -46,11 +47,21 @@ interface BulkPlantRow {
       <div class="ps-bulk-defaults">
         <mat-form-field appearance="outline">
           <mat-label>Aktion</mat-label>
-          <mat-select [ngModel]="eventType()" (ngModelChange)="eventType.set($event)">
+          <mat-select [ngModel]="eventType()" (ngModelChange)="onEventTypeChange($event)">
             <mat-option value="Watering">Gießen</mat-option>
             <mat-option value="Fertilizing">Düngen</mat-option>
           </mat-select>
         </mat-form-field>
+
+        @if (eventType() === 'Watering') {
+          <mat-form-field appearance="outline">
+            <mat-label>Pflegeziel</mat-label>
+            <mat-select [ngModel]="target()" (ngModelChange)="target.set($event)">
+              <mat-option value="Pot">Topf / Substrat</mat-option>
+              <mat-option value="MossPole">Moosstab</mat-option>
+            </mat-select>
+          </mat-form-field>
+        }
 
         @if (eventType() === 'Fertilizing') {
           <mat-form-field appearance="outline">
@@ -107,6 +118,11 @@ interface BulkPlantRow {
           </li>
         }
       </ul>
+      @if (hasMissingMossPolePlants()) {
+        <p class="ps-bulk-error" role="alert">
+          Nicht alle ausgewählten Pflanzen besitzen einen Moosstab. Bitte Auswahl anpassen oder „Topf / Substrat“ wählen.
+        </p>
+      }
       @if (hasInvalidWaterAmounts()) {
         <p class="ps-bulk-error" role="alert">
           Bitte nur ganze Zahlen zwischen 1 und 50.000 ml angeben (oder Feld leer lassen).
@@ -120,7 +136,7 @@ interface BulkPlantRow {
         mat-flat-button
         color="primary"
         type="button"
-        [disabled]="hasInvalidWaterAmounts()"
+        [disabled]="hasInvalidWaterAmounts() || hasMissingMossPolePlants()"
         (click)="confirm()">
         Für {{ rows.length }} Pflanzen speichern
       </button>
@@ -201,6 +217,7 @@ export class BulkCareDialogComponent implements OnInit {
   readonly data = inject<BulkCareDialogData>(MAT_DIALOG_DATA);
 
   readonly eventType = signal<CareEventType>('Watering');
+  readonly target = signal<CareTarget>('Pot');
   readonly defaultFertilizerId = signal<string | null>(null);
   readonly defaultDosageText = signal<string>('');
   readonly defaultNotes = signal<string>('');
@@ -222,6 +239,17 @@ export class BulkCareDialogComponent implements OnInit {
     });
   }
 
+  onEventTypeChange(nextType: CareEventType): void {
+    this.eventType.set(nextType);
+    if (nextType !== 'Watering') {
+      this.target.set('Pot');
+    }
+  }
+
+  hasMissingMossPolePlants(): boolean {
+    return this.eventType() === 'Watering' && this.target() === 'MossPole' && this.rows.some((row) => !row.plant.hasMossPole);
+  }
+
   hasInvalidWaterAmounts(): boolean {
     if (this.eventType() !== 'Watering') {
       return false;
@@ -237,7 +265,7 @@ export class BulkCareDialogComponent implements OnInit {
   }
 
   confirm(): void {
-    if (this.hasInvalidWaterAmounts()) {
+    if (this.hasInvalidWaterAmounts() || this.hasMissingMossPolePlants()) {
       return;
     }
 
@@ -245,6 +273,7 @@ export class BulkCareDialogComponent implements OnInit {
     this.dialogRef.close({
       eventType: type,
       occurredAtUtc: null,
+      target: type === 'Watering' ? this.target() : 'Pot',
       defaultFertilizerId: type === 'Fertilizing' ? this.defaultFertilizerId() : null,
       defaultDosageText: type === 'Fertilizing' ? this.defaultDosageText().trim() || null : null,
       defaultNotes: this.defaultNotes().trim() || null,

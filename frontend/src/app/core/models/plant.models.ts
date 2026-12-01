@@ -58,13 +58,31 @@ export type MeasurementQuality = 'Valid' | 'Suspect' | 'OutOfRange';
 
 export type TaskPriority = 'Info' | 'Check' | 'CareRecommended' | 'Critical';
 
+export type CareTarget = 'Pot' | 'MossPole';
+
 export type CareTaskCategory =
   | 'CheckMoisture'
   | 'Water'
   | 'HoldWateringWarning'
   | 'FertilizeCheck'
   | 'ContainerConflict'
-  | 'SensorAlert';
+  | 'SensorAlert'
+  | 'CheckMossPole'
+  | 'WaterMossPole'
+  | 'HoldMossPoleWateringWarning';
+
+export interface MossPoleAssessment {
+  substrateType: SubstrateType;
+  checkIntervalDays: number;
+  moistureStatus: MoistureStatus;
+  moistureDataSource: MoistureDataSource;
+  recommendedAction: RecommendedActionType;
+  dataBasisLabel: string;
+  recommendationReason: string;
+  lastWateredAtUtc: string | null;
+  daysSinceLastWatering: number | null;
+  moistureObservedAtUtc: string | null;
+}
 
 export type NotificationType = 'DailySummary' | 'CriticalAlert';
 
@@ -150,6 +168,7 @@ export interface ManualCheck {
   checkMethod: string | null;
   moistureStatus: MoistureStatus;
   notes: string | null;
+  target: CareTarget;
 }
 
 export interface RecordManualCheckRequest {
@@ -159,6 +178,7 @@ export interface RecordManualCheckRequest {
   observedAtUtc: string | null;
   checkMethod: string | null;
   notes: string | null;
+  target?: CareTarget;
 }
 
 export interface SensorAssignment {
@@ -308,6 +328,7 @@ export interface BulkCareEventsRequest {
   defaultDosageText: string | null;
   defaultNotes: string | null;
   items: BulkCareEventItemRequest[];
+  target?: CareTarget;
 }
 
 export interface BulkCareEventsResult {
@@ -449,6 +470,7 @@ export interface PlantCareAssessment {
   isSensorCalibrated: boolean;
   sensorSuitabilityWarning: string | null;
   adaptiveInterval: AdaptiveIntervalInfo | null;
+  mossPole: MossPoleAssessment | null;
 }
 
 export interface CareEvent {
@@ -471,6 +493,7 @@ export interface CareEvent {
   isCancelled: boolean;
   cancelledAtUtc: string | null;
   cancellationReason: string | null;
+  target: CareTarget;
 }
 
 export interface PlantSummary {
@@ -489,6 +512,9 @@ export interface PlantSummary {
   isArchived: boolean;
   createdAtUtc: string;
   assessment: PlantCareAssessment;
+  hasMossPole: boolean;
+  mossPoleSubstrateType: SubstrateType;
+  mossPoleCheckIntervalDays: number | null;
 }
 
 export interface PlantDetail extends PlantSummary {
@@ -515,12 +541,16 @@ export interface UpsertPlantRequest {
   notes: string | null;
   speciesProfileId: string | null;
   containerId: string | null;
+  hasMossPole?: boolean;
+  mossPoleSubstrateType?: SubstrateType | null;
+  mossPoleCheckIntervalDays?: number | null;
 }
 
 export interface RecordWateringRequest {
   occurredAtUtc: string | null;
   waterAmountMl: number | null;
   notes: string | null;
+  target?: CareTarget;
 }
 
 export const SUBSTRATE_OPTIONS: ReadonlyArray<{ value: SubstrateType; label: string }> = [
@@ -696,4 +726,8 @@ export function formatTaskPriorityLabel(priority: TaskPriority): string {
     default:
       return 'Information';
   }
+}
+
+export function formatCareTargetLabel(target: CareTarget): string {
+  return target === 'MossPole' ? 'Moosstab' : 'Topf';
 }

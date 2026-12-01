@@ -21,6 +21,7 @@ public sealed class CareEvent
     public Guid Id { get; private set; }
     public Guid PlantId { get; private set; }
     public Guid? ContainerId { get; private set; }
+    public CareTarget Target { get; private set; } = CareTarget.Pot;
     public CareEventType EventType { get; private set; }
     public string? CustomEventLabel { get; private set; }
     public DateTimeOffset OccurredAtUtc { get; private set; }
@@ -46,7 +47,8 @@ public sealed class CareEvent
         DateTimeOffset recordedAtUtc,
         int? waterAmountMl,
         string? notes,
-        Guid? containerId = null) =>
+        Guid? containerId = null,
+        CareTarget target = CareTarget.Pot) =>
         Create(
             plantId: plantId,
             eventType: CareEventType.Watering,
@@ -60,7 +62,8 @@ public sealed class CareEvent
             newSubstrateType: null,
             customEventLabel: null,
             notes: notes,
-            containerId: containerId);
+            containerId: containerId,
+            target: target);
 
     public static CareEvent Create(
         Guid plantId,
@@ -75,11 +78,22 @@ public sealed class CareEvent
         SubstrateType? newSubstrateType = null,
         string? customEventLabel = null,
         string? notes = null,
-        Guid? containerId = null)
+        Guid? containerId = null,
+        CareTarget target = CareTarget.Pot)
     {
         if (plantId == Guid.Empty)
         {
             throw new DomainValidationException("Eine gültige Pflanzen-ID ist erforderlich.");
+        }
+
+        if (!Enum.IsDefined(target))
+        {
+            throw new DomainValidationException("Ungültiges Pflegeziel (CareTarget).");
+        }
+
+        if (target == CareTarget.MossPole && eventType is CareEventType.Repotting or CareEventType.Pruning)
+        {
+            throw new DomainValidationException("Umtopfen oder Rückschnitt kann nicht dem Pflegeziel 'Moosstab' zugeordnet werden.");
         }
 
         ValidateFields(
@@ -98,6 +112,7 @@ public sealed class CareEvent
         {
             Id = Guid.NewGuid(),
             PlantId = plantId,
+            Target = target,
             ContainerId = containerId,
             EventType = eventType,
             CustomEventLabel = eventType == CareEventType.Note

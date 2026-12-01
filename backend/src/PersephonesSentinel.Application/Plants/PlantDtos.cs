@@ -15,7 +15,10 @@ public sealed record CreatePlantRequest(
     string? SubstrateNotes,
     string? Notes,
     Guid? SpeciesProfileId = null,
-    Guid? ContainerId = null);
+    Guid? ContainerId = null,
+    bool HasMossPole = false,
+    SubstrateType? MossPoleSubstrateType = null,
+    int? MossPoleCheckIntervalDays = null);
 
 public sealed record UpdatePlantRequest(
     string? Nickname,
@@ -26,7 +29,10 @@ public sealed record UpdatePlantRequest(
     string? SubstrateNotes,
     string? Notes,
     Guid? SpeciesProfileId = null,
-    Guid? ContainerId = null);
+    Guid? ContainerId = null,
+    bool HasMossPole = false,
+    SubstrateType? MossPoleSubstrateType = null,
+    int? MossPoleCheckIntervalDays = null);
 
 public sealed record UpdatePlantProfileOverrideRequest(
     MoisturePreference? MoisturePreferenceOverride,
@@ -40,7 +46,8 @@ public sealed record UpdatePlantProfileOverrideRequest(
 public sealed record RecordWateringRequest(
     DateTimeOffset? OccurredAtUtc,
     int? WaterAmountMl,
-    string? Notes);
+    string? Notes,
+    CareTarget Target = CareTarget.Pot);
 
 public sealed record CareEventDto(
     Guid Id,
@@ -61,7 +68,8 @@ public sealed record CareEventDto(
     string? Notes,
     bool IsCancelled,
     DateTimeOffset? CancelledAtUtc,
-    string? CancellationReason);
+    string? CancellationReason,
+    CareTarget Target = CareTarget.Pot);
 
 public sealed record LocationHistoryEntryDto(
     Guid Id,
@@ -100,6 +108,18 @@ public sealed record EffectiveProfileGuidanceDto(
     DateTimeOffset? ProfileSourceUpdatedAtUtc,
     string? ProfileUncertaintyNotes);
 
+public sealed record MossPoleAssessmentDto(
+    SubstrateType SubstrateType,
+    int CheckIntervalDays,
+    MoistureStatus MoistureStatus,
+    MoistureDataSource MoistureDataSource,
+    RecommendedActionType RecommendedAction,
+    string DataBasisLabel,
+    string RecommendationReason,
+    DateTimeOffset? LastWateredAtUtc,
+    int? DaysSinceLastWatering,
+    DateTimeOffset? MoistureObservedAtUtc);
+
 public sealed record PlantCareAssessmentDto(
     MoistureStatus MoistureStatus,
     MoistureDataSource MoistureDataSource,
@@ -121,7 +141,8 @@ public sealed record PlantCareAssessmentDto(
     string? LatestMoistureUnit = null,
     bool IsSensorCalibrated = false,
     string? SensorSuitabilityWarning = null,
-    AdaptiveIntervalInfoDto? AdaptiveInterval = null);
+    AdaptiveIntervalInfoDto? AdaptiveInterval = null,
+    MossPoleAssessmentDto? MossPole = null);
 
 public sealed record PlantSummaryDto(
     Guid Id,
@@ -138,7 +159,10 @@ public sealed record PlantSummaryDto(
     SubstrateType EffectiveSubstrateType,
     bool IsArchived,
     DateTimeOffset CreatedAtUtc,
-    PlantCareAssessmentDto Assessment);
+    PlantCareAssessmentDto Assessment,
+    bool HasMossPole = false,
+    SubstrateType MossPoleSubstrateType = SubstrateType.SphagnumMoss,
+    int? MossPoleCheckIntervalDays = null);
 
 public sealed record PlantDetailDto(
     Guid Id,
@@ -166,4 +190,7 @@ public sealed record PlantDetailDto(
     IReadOnlyList<LocationHistoryEntryDto> LocationHistory,
     IReadOnlyList<CareEventDto> CareEvents,
     IReadOnlyList<ManualCheckDto> ManualChecks,
-    SensorSummaryDto? ActiveSensor);
+    SensorSummaryDto? ActiveSensor,
+    bool HasMossPole = false,
+    SubstrateType MossPoleSubstrateType = SubstrateType.SphagnumMoss,
+    int? MossPoleCheckIntervalDays = null);

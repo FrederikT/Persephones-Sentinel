@@ -56,6 +56,9 @@ public sealed class CareTaskService
             plantIds,
             containerIds,
             cancellationToken);
+        var latestMossChecks = await _manualCheckRepository.GetLatestMossPoleForPlantsAsync(
+            plantIds,
+            cancellationToken);
         var recentChecksByTarget = await _manualCheckRepository.GetRecentForTargetsAsync(
             plantIds,
             containerIds,
@@ -83,10 +86,11 @@ public sealed class CareTaskService
                 : null;
 
             var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
+            latestMossChecks.TryGetValue(plant.Id, out var latestMossCheck);
             var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
             var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
             var assessment = PlantCareEvaluator.Evaluate(
-                new PlantEvaluationContext(plant, nowUtc, conflict, latestCheck, activeSensor, recentChecks));
+                new PlantEvaluationContext(plant, nowUtc, conflict, latestCheck, activeSensor, recentChecks, latestMossCheck));
 
             snoozesByPlant.TryGetValue(plant.Id, out var plantSnoozes);
             var plantTasks = CareTaskEvaluator.DeriveTasksForPlant(
