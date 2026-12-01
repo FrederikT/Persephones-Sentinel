@@ -17,6 +17,9 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                 maxLength: 64,
                 nullable: false,
                 defaultValue: "");
+
+            migrationBuilder.Sql(
+                "UPDATE UserAccounts SET SecurityStamp = lower(hex(randomblob(16))) WHERE length(trim(SecurityStamp)) = 0;");
         }
 
         /// <inheritdoc />

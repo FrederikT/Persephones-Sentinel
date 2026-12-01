@@ -122,6 +122,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     if (trustDockerProxy)
     {
+        // Support 2-hop outer TLS proxy (Caddy/Traefik) -> bundled frontend Nginx -> backend
+        options.ForwardLimit = 2;
         // Trust private Docker bridge subnets when explicitly running behind the bundled frontend Nginx proxy
         options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
         options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));

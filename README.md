@@ -113,8 +113,10 @@ Alle relevanten Umgebungsvariablen sind in [`.env.example`](.env.example) dokume
 | `SENTINEL_WEB_PORT` | `8080` | Host-Port für das Web-Frontend (inkl. `/api`-Proxy) |
 | `Sentinel__Database__ConnectionString` | `Data Source=/data/db/sentinel.db` | SQLite-Verbindungszeichenfolge |
 | `Sentinel__Database__ApplyMigrationsOnStartup` | `true` | Wendet EF-Core-Migrationen beim Start automatisch an |
-| `Sentinel__Security__AuthMode` | `LocalTrusted` | Sicherheitsmodus (`Required` mit Cookie-Login für Produktion/Fernzugriff; `LocalTrusted` nur für vertrauenswürdiges LAN) |
+| `Sentinel__Security__AuthMode` | `Required` | Sicherheitsmodus (`Required` mit Cookie-Login als sicherer Standard; `LocalTrusted` als explizites Opt-in für lokales LAN / Development) |
 | `Sentinel__Security__RequireHttpsCookie` | `true` | Erzwingt `Secure`-Cookie-Flag außerhalb von Development (erfordert HTTPS-Reverse-Proxy) |
+| `Sentinel__Security__TrustDockerProxy` | `true` (Compose) | Vertraut privaten Docker-Bridge-Netzen für `X-Forwarded-For`/`X-Forwarded-Proto` (`ForwardLimit=2`) |
+| `Sentinel__Security__SetupToken` | *(leer)* | Optionales Einmal-Token (`X-Setup-Token`) zur Absicherung von `POST /api/v1/auth/setup` bei Erstinbetriebnahme |
 | `Sentinel__Security__SessionHours` | `24` | Session-Gültigkeit in Stunden (`1`–`720`) |
 | `Sentinel__Media__StorageRoot` | `/data/photos` | Persistenter Speicherpfad für Originalfotos & WebP-Thumbnails |
 | `Sentinel__Media__MaxUploadSizeMb` | `15` | Maximale Foto-Uploadgröße in MB (`1`–`50`) |
@@ -160,8 +162,8 @@ Persephone's Sentinel funktioniert **vollständig ohne Sensoren** (`Sentinel__Se
 ## Sicherheit, HTTPS-Reverse-Proxy & bekannte Einschränkungen
 
 - **Authentifizierungsmodi ([ADR 0003](docs/adr/0003-auth-and-security-modes.md)):**
-  - **`AuthMode=Required` (empfohlen für Produktion & Fernzugriff):** Alle `/api/v1/...`-Endpunkte erfordern eine gültige `HttpOnly`-Cookie-Session (PBKDF2-HMAC-SHA256 mit 310.000 Iterationen). Beim ersten Start kann ein einzelnes Admin-Konto über `/login` (oder optional via `Sentinel__Security__BootstrapAdminUsername` / `BootstrapAdminPassword`) angelegt werden; weitere Setup-Aufrufe werden mit `409 Conflict` abgelehnt.
-  - **`AuthMode=LocalTrusted` (Standard für lokalen Start):** Nur für vertrauenswürdige lokale Netze / Entwicklung gedacht; ein deutlicher Hinweis wird beim Start geloggt und unter `/backups` angezeigt.
+  - **`AuthMode=Required` (sicherer Standard für Produktion & Fernzugriff):** Alle `/api/v1/...`-Endpunkte (und außerhalb von Development auch `/openapi`) erfordern eine gültige `HttpOnly`/`SameSite=Strict`-Cookie-Session (PBKDF2-HMAC-SHA256 mit 310.000 Iterationen, `SecurityStamp`-Invalidierung & Rate-Limiting). Beim ersten Start kann ein einzelnes Admin-Konto über `/login` (optional geschützt via `Sentinel__Security__SetupToken` oder vorbefüllt via `BootstrapAdminUsername`/`BootstrapAdminPassword`) angelegt werden; weitere Setup-Aufrufe werden mit `409 Conflict` abgelehnt.
+  - **`AuthMode=LocalTrusted` (explizites Opt-in für lokalen Start / Development):** Nur für vertrauenswürdige lokale Netze / Entwicklung gedacht; ein deutlicher Hinweis wird beim Start geloggt und unter `/backups` angezeigt.
 - **HTTPS über Reverse Proxy (für externen Zugriff verpflichtend):** Betreibe Persephone's Sentinel für Fernzugriff immer hinter einem TLS-terminierenden Reverse Proxy (z. B. **Caddy**, **Traefik** oder **Nginx** mit Let's Encrypt), der `X-Forwarded-For` und `X-Forwarded-Proto: https` setzt, und binde den Container-Port auf `127.0.0.1:8080:80`. Beispiel für **Caddy**:
   ```caddyfile
   sentinel.example.com {

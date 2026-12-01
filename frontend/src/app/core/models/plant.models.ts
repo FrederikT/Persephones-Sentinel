@@ -567,6 +567,7 @@ export interface AuthStatus {
   username: string | null;
   displayName: string | null;
   hasConfiguredUser: boolean;
+  requiresSetupToken?: boolean;
 }
 
 export interface BackupArchiveInfo {

@@ -6,7 +6,8 @@ public sealed record AuthStatusDto(
     bool IsAuthenticated,
     string? Username,
     string? DisplayName,
-    bool HasConfiguredUser);
+    bool HasConfiguredUser,
+    bool RequiresSetupToken = false);
 
 public sealed record SetupAdminRequest(
     string Username,

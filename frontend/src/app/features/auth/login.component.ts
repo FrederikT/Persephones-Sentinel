@@ -45,6 +45,13 @@ import { PlantApiService } from '../../core/services/plant-api.service';
               <mat-label>Anzeigename (optional)</mat-label>
               <input matInput formControlName="displayName" />
             </mat-form-field>
+
+            @if (status()?.requiresSetupToken) {
+              <mat-form-field appearance="outline">
+                <mat-label>Setup-Token (X-Setup-Token)</mat-label>
+                <input matInput type="password" formControlName="setupToken" required />
+              </mat-form-field>
+            }
           }
 
           <mat-form-field appearance="outline">
@@ -109,9 +116,10 @@ export class LoginComponent implements OnInit {
   readonly errorMessage = signal<string | null>(null);
 
   readonly form = this.fb.nonNullable.group({
-    username: ['', [Validators.required, Validators.minLength(3)]],
+    username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(64)]],
     displayName: [''],
-    password: ['', [Validators.required, Validators.minLength(1)]]
+    setupToken: [''],
+    password: ['', [Validators.required, Validators.minLength(1), Validators.maxLength(128)]]
   });
 
   isSetupMode(): boolean {
@@ -148,7 +156,7 @@ export class LoginComponent implements OnInit {
     this.errorMessage.set(null);
 
     const req$ = this.isSetupMode()
-      ? this.api.setupAdmin(v.username.trim(), v.displayName.trim() || null, v.password)
+      ? this.api.setupAdmin(v.username.trim(), v.displayName.trim() || null, v.password, v.setupToken)
       : this.api.login(v.username.trim(), v.password);
 
     req$.subscribe({

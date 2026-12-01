@@ -327,8 +327,17 @@ export class PlantApiService {
     return this.http.get<AuthStatus>('/api/v1/auth/status');
   }
 
-  setupAdmin(username: string, displayName: string | null, password: string): Observable<unknown> {
-    return this.http.post('/api/v1/auth/setup', { username, displayName, password });
+  setupAdmin(
+    username: string,
+    displayName: string | null,
+    password: string,
+    setupToken?: string | null
+  ): Observable<unknown> {
+    const headers: Record<string, string> = {};
+    if (setupToken?.trim()) {
+      headers['X-Setup-Token'] = setupToken.trim();
+    }
+    return this.http.post('/api/v1/auth/setup', { username, displayName, password }, { headers });
   }
 
   login(username: string, password: string): Observable<unknown> {

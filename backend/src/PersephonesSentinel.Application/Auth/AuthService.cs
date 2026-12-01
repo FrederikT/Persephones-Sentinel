@@ -45,7 +45,8 @@ public sealed class AuthService
             isAuthenticated || _securityOptions.IsLocalTrusted,
             isAuthenticated ? username : null,
             isAuthenticated ? displayName : null,
-            userCount > 0);
+            userCount > 0,
+            !string.IsNullOrWhiteSpace(_securityOptions.SetupToken));
     }
 
     public async Task<AuthenticatedUserDto> SetupInitialUserAsync(

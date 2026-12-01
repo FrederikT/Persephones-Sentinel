@@ -392,6 +392,45 @@ public sealed class Milestone7ApiTests : IDisposable
         Assert.Equal("' =SUM(1,2)", CareHistoryExportService.EscapeCsv(" =SUM(1,2)").Trim('"'));
     }
 
+    [Fact]
+    public async Task Auth_SetupToken_EnforcedWhenConfigured()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"sentinel-m7-token-{Guid.NewGuid():N}.db");
+        _tempFiles.Add(dbPath);
+
+        await using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("Sentinel:Database:ConnectionString", $"Data Source={dbPath}");
+                builder.UseSetting("Sentinel:Database:ApplyMigrationsOnStartup", "true");
+                builder.UseSetting("Sentinel:Notifications:SchedulerEnabled", "false");
+                builder.UseSetting("Sentinel:Backups:AutoBackupEnabled", "false");
+                builder.UseSetting("Sentinel:Security:AuthMode", "Required");
+                builder.UseSetting("Sentinel:Security:RequireHttpsCookie", "false");
+                builder.UseSetting("Sentinel:Security:SetupToken", "my-secret-setup-token");
+            });
+
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        var status = await client.GetFromJsonAsync<AuthStatusDto>("/api/v1/auth/status", JsonOptions);
+        Assert.True(status!.RequiresSetupToken);
+
+        // Without X-Setup-Token -> 403 Forbidden
+        var noTokenRes = await client.PostAsJsonAsync(
+            "/api/v1/auth/setup",
+            new SetupAdminRequest("token_admin", "Admin", "StrongPass123!"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Forbidden, noTokenRes.StatusCode);
+
+        // With valid X-Setup-Token -> 201 Created
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/setup")
+        {
+            Content = JsonContent.Create(new SetupAdminRequest("token_admin", "Admin", "StrongPass123!"), options: JsonOptions)
+        };
+        req.Headers.Add("X-Setup-Token", "my-secret-setup-token");
+        var okRes = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Created, okRes.StatusCode);
+    }
+
     private static byte[] CreateZipWithEntries(Dictionary<string, byte[]> entries)
     {
         using var ms = new MemoryStream();

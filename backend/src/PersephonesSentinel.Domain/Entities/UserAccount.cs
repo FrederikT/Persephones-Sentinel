@@ -54,6 +54,11 @@ public sealed class UserAccount
     public void RecordLogin(DateTimeOffset nowUtc)
     {
         var utc = nowUtc.ToUniversalTime();
+        if (string.IsNullOrWhiteSpace(SecurityStamp))
+        {
+            SecurityStamp = Guid.NewGuid().ToString("N");
+        }
+
         LastLoginAtUtc = utc;
         UpdatedAtUtc = utc;
     }
