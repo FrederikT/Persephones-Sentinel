@@ -2,12 +2,18 @@
   "name": "Persephone's Sentinel",
   "short_name": "Sentinel",
   "description": "Zimmerpflanzen-Pflegeverwaltung mit optionaler Sensorik",
-  "theme_color": "#264638",
-  "background_color": "#f6f4ef",
+  "theme_color": "#2c5240",
+  "background_color": "#e4ede6",
   "display": "standalone",
   "scope": "/",
   "start_url": "/",
   "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "icons/icon.svg",
       "sizes": "any",

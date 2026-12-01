@@ -184,7 +184,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     .ps-fert-form {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
       gap: 0.5rem 0.9rem;
     }
 
@@ -208,7 +208,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     .ps-fert-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
       gap: 1rem;
     }
 

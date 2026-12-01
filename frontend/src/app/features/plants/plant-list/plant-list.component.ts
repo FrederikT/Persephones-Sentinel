@@ -58,12 +58,12 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
 
     <section class="ps-filters ps-card" aria-label="Filter und Suche">
       <mat-form-field appearance="outline" class="ps-filters__search">
-        <mat-label>Suchen (Spitzname, Art, Trivialname, Raum, Gefäß)</mat-label>
+        <mat-label>Pflanzen suchen</mat-label>
         <input
           matInput
           [ngModel]="searchTerm()"
           (ngModelChange)="onSearchChange($event)"
-          placeholder="z. B. Alfons, Monstera, Fensterblatt, Wohnzimmer" />
+          placeholder="Spitzname, Art, Raum, Gefäß…" />
         <mat-icon matSuffix aria-hidden="true">search</mat-icon>
       </mat-form-field>
 
@@ -99,7 +99,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <div class="ps-select-all-row">
         <button mat-button type="button" (click)="selectAllVisible()">
           <mat-icon>select_all</mat-icon>
-          Alle sichtbaren ({{ activeVisiblePlants().length }}) für Sammelaktion auswählen
+          Alle ({{ activeVisiblePlants().length }}) für Sammelaktion auswählen
         </button>
       </div>
     }
@@ -299,7 +299,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
 
     .ps-plant-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
       gap: 1rem;
     }
 
@@ -438,6 +438,74 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
+    }
+
+    @media (max-width: 640px) {
+      .ps-page-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+
+        button {
+          width: 100%;
+          min-height: 44px;
+        }
+      }
+
+      .ps-page-title {
+        font-size: 1.45rem;
+      }
+
+      .ps-page-subtitle {
+        font-size: 0.9rem;
+      }
+
+      .ps-filters {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 0.9rem 0.9rem 0.85rem;
+        gap: 0.25rem;
+      }
+
+      .ps-filters__search,
+      .ps-filters__location {
+        flex: 1 1 auto;
+        width: 100%;
+      }
+
+      .ps-bulk-bar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .ps-bulk-bar__actions {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        width: 100%;
+      }
+
+      .ps-select-all-row button {
+        width: 100%;
+        white-space: normal;
+        line-height: 1.25;
+        height: auto;
+        padding: 0.45rem 0.75rem;
+      }
+
+      .ps-plant-card {
+        padding: 1rem;
+      }
+
+      .ps-plant-card__thumb {
+        margin: -1rem -1rem 0.15rem;
+      }
+
+      .ps-plant-card__actions {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        width: 100%;
+      }
     }
   `]
 })

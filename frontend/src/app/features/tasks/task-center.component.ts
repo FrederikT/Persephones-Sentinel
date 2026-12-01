@@ -387,6 +387,17 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       grid-template-columns: 1fr 1fr;
       gap: 0.6rem;
     }
+
+    @media (max-width: 600px) {
+      .ps-two-col {
+        grid-template-columns: 1fr;
+      }
+
+      .ps-head-actions,
+      .ps-head-actions button {
+        width: 100%;
+      }
+    }
   `]
 })
 export class TaskCenterComponent implements OnInit {

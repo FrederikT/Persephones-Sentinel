@@ -423,6 +423,12 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
       gap: 0.6rem;
     }
 
+    @media (max-width: 600px) {
+      .ps-two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
     .ps-loading {
       display: flex;
       align-items: center;
@@ -479,7 +485,7 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
     .ps-detail-grid,
     .ps-history-columns {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
       gap: 1.25rem;
     }
 

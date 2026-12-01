@@ -2,10 +2,112 @@
 
 @include mat.core();
 
+// Eigene, ruhige botanische Waldgrün-/Salbei-/Pergament-Palette (abgestimmt auf logo.png)
+$ps-botanical-palette: (
+  0: #000000,
+  10: #0d2017,
+  20: #1b3629,
+  25: #204231,
+  30: #254d39,
+  35: #2c5942,
+  40: #32644b,
+  50: #487b61,
+  60: #62947a,
+  70: #7eaf94,
+  80: #9bcab0,
+  90: #bce4cd,
+  95: #d6efe0,
+  98: #e9f3e6,
+  99: #eff4e7,
+  100: #f4efe0,
+  secondary: (
+    0: #000000,
+    10: #181f16,
+    20: #2b3426,
+    25: #364030,
+    30: #414b3b,
+    35: #4c5746,
+    40: #586452,
+    50: #717d6a,
+    60: #8b9783,
+    70: #a5b29d,
+    80: #c0cdb8,
+    90: #dce6d2,
+    95: #e8efe0,
+    98: #eff3e6,
+    99: #f3f5ea,
+    100: #f4efe0,
+  ),
+  neutral: (
+    0: #000000,
+    4: #0e1310,
+    6: #131815,
+    10: #1a201c,
+    12: #1e2520,
+    17: #28302b,
+    20: #2f3732,
+    22: #343c36,
+    24: #38413b,
+    25: #3b443d,
+    30: #465049,
+    35: #525d55,
+    40: #5f6a61,
+    50: #788378,
+    60: #929c90,
+    70: #adb6a9,
+    80: #c7cfc0,
+    87: #dadfcf,
+    90: #e2e7d8,
+    92: #e7ecdd,
+    94: #ebf0e1,
+    95: #edf1e3,
+    96: #eef2e4,
+    98: #f1f4e7,
+    99: #f3f5e9,
+    100: #f4f5ea,
+  ),
+  neutral-variant: (
+    0: #000000,
+    10: #182019,
+    20: #2c352c,
+    25: #374036,
+    30: #424c41,
+    35: #4e584c,
+    40: #5a6558,
+    50: #737e70,
+    60: #8d9889,
+    70: #a7b3a2,
+    80: #c2cebc,
+    90: #dce6d4,
+    95: #e9f0e1,
+    98: #f0f4e7,
+    99: #f3f6ea,
+    100: #f4efe0,
+  ),
+  error: (
+    0: #000000,
+    10: #410002,
+    20: #690005,
+    25: #7e0007,
+    30: #93000a,
+    35: #a80710,
+    40: #ba1a1a,
+    50: #de3730,
+    60: #ff5449,
+    70: #ff897d,
+    80: #ffb4ab,
+    90: #ffdad6,
+    95: #ffedea,
+    98: #fff8f7,
+    99: #fffbff,
+    100: #f8f2e8,
+  ),
+);
+
 $ps-light-theme: mat.define-theme((
   color: (
     theme-type: light,
-    primary: mat.$green-palette,
+    primary: $ps-botanical-palette,
     tertiary: mat.$orange-palette,
   ),
   density: (
@@ -16,7 +118,7 @@ $ps-light-theme: mat.define-theme((
 $ps-dark-theme: mat.define-theme((
   color: (
     theme-type: dark,
-    primary: mat.$green-palette,
+    primary: $ps-botanical-palette,
     tertiary: mat.$orange-palette,
   ),
   density: (
@@ -27,57 +129,97 @@ $ps-dark-theme: mat.define-theme((
 :root {
   @include mat.all-component-themes($ps-light-theme);
 
-  --ps-bg: #f5f3ee;
-  --ps-surface: #ffffff;
-  --ps-surface-subtle: #edeae2;
-  --ps-border: #d9d5cb;
-  --ps-text: #1c2420;
-  --ps-text-muted: #56635c;
-  --ps-brand: #264638;
-  --ps-brand-contrast: #ffffff;
-  --ps-accent: #b56545;
+  // Sanfte Pastell-Salbei- & Grüngelb-/Pergament-Töne (kein hartes Weiß, abgestimmt auf logo.png)
+  --ps-bg: #dde6dc;
+  --ps-bg-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23284f3a' stroke-width='1.15' stroke-opacity='0.09' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M36 146 C38 110 56 76 86 46'/%3E%3Cpath d='M52 108 C34 102 26 88 32 76 C44 80 54 92 52 108 Z'/%3E%3Cpath d='M64 88 C78 86 92 78 96 66 C82 64 70 72 64 88 Z'/%3E%3Cpath d='M45 128 C60 128 74 122 80 110 C66 106 52 114 45 128 Z'/%3E%3Cpath d='M138 36 C132 68 140 104 162 138'/%3E%3Cpath d='M136 74 C122 68 112 74 110 86 C122 90 132 86 136 74 Z'/%3E%3Cpath d='M144 102 C158 96 168 100 172 112 C160 116 150 112 144 102 Z'/%3E%3C/g%3E%3C/svg%3E");
+  --ps-header-bg: #e5ebde;
+  --ps-surface: #ecf0e2;
+  --ps-surface-subtle: #e2e8d6;
+  --ps-nav-active-bg: #d3dec7;
+  --ps-border: #c2cfb9;
+  --ps-text: #1c2c23;
+  --ps-text-muted: #4e6052;
+  --ps-brand: #234a36;
+  --ps-brand-hover: #1b3b2a;
+  --ps-brand-contrast: #f4efe0;
+  --ps-accent: #9e7535;
+
+  // Material-Oberflächen im Hellmodus ebenfalls auf sanftes Salbei-/Grüngelb statt Weiß setzen
+  --mdc-elevated-card-container-color: var(--ps-surface);
+  --mdc-outlined-card-container-color: var(--ps-surface);
+  --mat-select-panel-background-color: var(--ps-surface);
+  --mat-menu-container-color: var(--ps-surface);
+  --mdc-dialog-container-color: var(--ps-surface);
+  --mdc-filled-text-field-container-color: var(--ps-surface-subtle);
+  --mdc-outlined-text-field-outline-color: var(--ps-border);
 
   // Semantic badges (PS-UI-008: Unknown is neutral slate, never green)
-  --ps-badge-unknown-bg: #e7ebe9;
-  --ps-badge-unknown-fg: #3f4e47;
-  --ps-badge-check-bg: #fef3c7;
-  --ps-badge-check-fg: #8a5600;
-  --ps-badge-ok-bg: #dff0e6;
-  --ps-badge-ok-fg: #1d5138;
-  --ps-badge-archived-bg: #e5e5e5;
-  --ps-badge-archived-fg: #525252;
-  --ps-danger-bg: #fde8e8;
-  --ps-danger-fg: #9b1c1c;
+  --ps-badge-unknown-bg: #d9e1dc;
+  --ps-badge-unknown-fg: #374a42;
+  --ps-badge-check-bg: #efe3be;
+  --ps-badge-check-fg: #724a0a;
+  --ps-badge-ok-bg: #d2e4d3;
+  --ps-badge-ok-fg: #1d4a33;
+  --ps-badge-archived-bg: #dadfd8;
+  --ps-badge-archived-fg: #4b554e;
+  --ps-danger-bg: #f1dbda;
+  --ps-danger-fg: #872424;
 
   --ps-radius-sm: 8px;
   --ps-radius-md: 14px;
   --ps-radius-lg: 20px;
-  --ps-shadow-sm: 0 2px 10px rgba(24, 38, 30, 0.06);
+  --ps-shadow-sm: 0 2px 10px rgba(24, 46, 34, 0.07);
 }
 
 :root[data-theme='dark'] {
   @include mat.all-component-colors($ps-dark-theme);
 
-  --ps-bg: #121715;
-  --ps-surface: #1b221f;
-  --ps-surface-subtle: #232c28;
-  --ps-border: #303d37;
-  --ps-text: #edf2ef;
-  --ps-text-muted: #9eb0a6;
-  --ps-brand: #8cc4a6;
-  --ps-brand-contrast: #102018;
-  --ps-accent: #e09575;
+  // Dunkler Waldgrün-Modus mit warmem Pergament-Gelbstich in der Schrift (passend zu logo.png)
+  --ps-bg: #121916;
+  --ps-bg-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%23b7a97e' stroke-width='1.15' stroke-opacity='0.06' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M36 146 C38 110 56 76 86 46'/%3E%3Cpath d='M52 108 C34 102 26 88 32 76 C44 80 54 92 52 108 Z'/%3E%3Cpath d='M64 88 C78 86 92 78 96 66 C82 64 70 72 64 88 Z'/%3E%3Cpath d='M45 128 C60 128 74 122 80 110 C66 106 52 114 45 128 Z'/%3E%3Cpath d='M138 36 C132 68 140 104 162 138'/%3E%3Cpath d='M136 74 C122 68 112 74 110 86 C122 90 132 86 136 74 Z'/%3E%3Cpath d='M144 102 C158 96 168 100 172 112 C160 116 150 112 144 102 Z'/%3E%3C/g%3E%3C/svg%3E");
+  --ps-header-bg: #17201c;
+  --ps-surface: #1b2520;
+  --ps-surface-subtle: #232f29;
+  --ps-nav-active-bg: #273930;
+  --ps-border: #314138;
+  --ps-text: #efe7d3;
+  --ps-text-muted: #b7b29d;
+  --ps-brand: #97c4a6;
+  --ps-brand-hover: #aed4bb;
+  --ps-brand-contrast: #121f18;
+  --ps-accent: #d4ae6a;
 
-  --ps-badge-unknown-bg: #2a3430;
-  --ps-badge-unknown-fg: #c2d1c9;
-  --ps-badge-check-bg: #3f3011;
-  --ps-badge-check-fg: #f8d481;
-  --ps-badge-ok-bg: #1c3a2b;
-  --ps-badge-ok-fg: #9be0b9;
-  --ps-badge-archived-bg: #2e2e2e;
-  --ps-badge-archived-fg: #b8b8b8;
-  --ps-danger-bg: #3b1d1d;
-  --ps-danger-fg: #f8b4b4;
+  // Material-Text- & Oberflächen-Tokens im Dark Mode ebenfalls warm getönt
+  --mdc-elevated-card-container-color: var(--ps-surface);
+  --mdc-outlined-card-container-color: var(--ps-surface);
+  --mat-select-panel-background-color: var(--ps-surface);
+  --mat-menu-container-color: var(--ps-surface);
+  --mdc-dialog-container-color: var(--ps-surface);
+  --mdc-dialog-supporting-text-color: var(--ps-text);
+  --mdc-dialog-subhead-color: var(--ps-text);
+  --mdc-filled-text-field-container-color: var(--ps-surface-subtle);
+  --mdc-filled-text-field-input-text-color: var(--ps-text);
+  --mdc-outlined-text-field-input-text-color: var(--ps-text);
+  --mdc-filled-text-field-label-text-color: var(--ps-text-muted);
+  --mdc-outlined-text-field-label-text-color: var(--ps-text-muted);
+  --mdc-text-button-label-text-color: var(--ps-text);
+  --mdc-outlined-button-label-text-color: var(--ps-text);
+  --mat-select-enabled-trigger-text-color: var(--ps-text);
+  --mat-option-label-text-color: var(--ps-text);
+  --mat-icon-button-icon-color: var(--ps-text);
+  --mat-checkbox-label-text-color: var(--ps-text);
+  --mat-slide-toggle-label-text-color: var(--ps-text);
+
+  --ps-badge-unknown-bg: #27332e;
+  --ps-badge-unknown-fg: #cbc9b8;
+  --ps-badge-check-bg: #3b2f16;
+  --ps-badge-check-fg: #f0cf86;
+  --ps-badge-ok-bg: #1d392b;
+  --ps-badge-ok-fg: #a2d6b7;
+  --ps-badge-archived-bg: #2a302d;
+  --ps-badge-archived-fg: #b8b6a7;
+  --ps-danger-bg: #3b1e1e;
+  --ps-danger-fg: #f2b4b0;
 
   --ps-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
@@ -90,10 +232,17 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--ps-bg);
+  overflow-x: clip;
+  background-color: var(--ps-bg);
+  background-image: var(--ps-bg-pattern);
+  background-size: 180px 180px;
   color: var(--ps-text);
   font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   line-height: 1.5;
+}
+
+mat-form-field {
+  max-width: 100%;
 }
 
 a {
@@ -162,8 +311,24 @@ a {
   gap: 0.75rem;
 }
 
+@media (max-width: 899px) {
+  .ps-container {
+    padding: 1rem 0.9rem calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (max-width: 600px) {
   .ps-container {
-    padding: 0.9rem 0.75rem 2.5rem;
+    padding: 0.9rem 0.8rem calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  .ps-badge {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .ps-error-banner {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

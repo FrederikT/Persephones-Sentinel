@@ -637,7 +637,7 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
     .ps-detail-columns {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
       gap: 1rem;
     }
 
@@ -756,7 +756,7 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
     .ps-photo-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
       gap: 0.85rem;
     }
 

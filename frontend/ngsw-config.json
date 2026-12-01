@@ -16,6 +16,7 @@
       "installMode": "prefetch",
       "resources": {
         "files": [
+          "/logo.png",
           "/favicon.svg",
           "/index.html",
           "/manifest.webmanifest",
