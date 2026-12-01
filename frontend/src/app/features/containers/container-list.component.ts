@@ -15,6 +15,7 @@ import {
   formatMoisturePreferenceLabel,
   formatSubstrateLabel
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 @Component({
@@ -34,9 +35,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-page-head">
       <div>
-        <h1 class="ps-page-title">Gemeinsame Pflanzgefäße</h1>
+        <h1 class="ps-page-title">{{ i18n.t('containers.title') }}</h1>
         <p class="ps-page-subtitle">
-          Trenne Gefäß- und Substratdaten sauber von einzelnen Pflanzen. Widersprüchliche Feuchtigkeitsansprüche innerhalb eines Gefäßes werden automatisch als Konflikt ausgewiesen.
+          {{ i18n.t('containers.subtitle') }}
         </p>
       </div>
       <button mat-flat-button color="primary" type="button" (click)="showForm.set(!showForm())">
@@ -288,6 +289,7 @@ export class ContainerListComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
+  readonly i18n = inject(I18nService);
 
   readonly containers = signal<PlantContainer[]>([]);
   readonly loading = signal<boolean>(true);

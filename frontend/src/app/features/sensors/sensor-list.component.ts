@@ -28,6 +28,7 @@ import {
   formatSensorKindLabel,
   formatSubstrateLabel
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 const SOURCE_SYSTEM_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -65,18 +66,16 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
   template: `
     <section class="ps-page-head">
       <div>
-        <h1>Optionale Sensoren</h1>
+        <h1>{{ i18n.t('sensors.title') }}</h1>
         <p class="ps-muted">
-          Sensoren sind freiwillig. Externe Gateways (z. B. Zigbee2MQTT, Home Assistant oder lokale Skripte)
-          können Messwerte per authentifiziertem HTTP-JSON-Vertrag (<code>POST /api/v1/sensors/readings</code>) senden.
-          Rohwerte bleiben unverändert erhalten.
+          {{ i18n.t('sensors.subtitle') }}
         </p>
       </div>
     </section>
 
     <div class="ps-sensor-layout">
       <section class="ps-card ps-section">
-        <h2>Neuen Sensor registrieren</h2>
+        <h2>{{ i18n.t('sensors.registerTitle') }}</h2>
         <form [formGroup]="createForm" (ngSubmit)="createSensor()" class="ps-form-grid">
           <mat-form-field appearance="outline">
             <mat-label>Quellsystem (sourceSystem)</mat-label>
@@ -521,6 +520,7 @@ export class SensorListComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
+  readonly i18n = inject(I18nService);
 
   readonly sensors = signal<SensorSummary[]>([]);
   readonly selectedSensor = signal<SensorDetail | null>(null);

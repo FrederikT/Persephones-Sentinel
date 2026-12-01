@@ -6,6 +6,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { environment } from '../environments/environment';
 import { resetDemoState } from './core/demo/demo-backend.interceptor';
+import { I18nService } from './core/services/i18n.service';
 import { ThemeService } from './core/services/theme.service';
 
 @Component({
@@ -23,39 +24,39 @@ import { ThemeService } from './core/services/theme.service';
   template: `
     <header class="ps-header">
       <div class="ps-header__inner">
-        <a routerLink="/" class="ps-brand" aria-label="Persephone's Sentinel Startseite">
+        <a routerLink="/" class="ps-brand" [attr.aria-label]="i18n.t('app.homeAria')">
           <img src="logo.png" alt="Persephone's Sentinel Logo" class="ps-brand__logo" width="40" height="40" />
           <div class="ps-brand__text">
             <span class="ps-brand__title">Persephone's Sentinel</span>
-            <span class="ps-brand__sub">Pflanzenpflege · V1.0</span>
+            <span class="ps-brand__sub">{{ i18n.t('app.subtitle') }}</span>
           </div>
         </a>
 
-        <nav class="ps-nav" aria-label="Hauptnavigation">
+        <nav class="ps-nav" [attr.aria-label]="i18n.t('app.mainNavAria')">
           <a
             mat-button
             routerLink="/"
             routerLinkActive="ps-nav__link--active"
             [routerLinkActiveOptions]="{ exact: true }">
-            Pflanzen
+            {{ i18n.t('nav.plants') }}
           </a>
           <a mat-button routerLink="/tasks" routerLinkActive="ps-nav__link--active">
-            Aufgaben
+            {{ i18n.t('nav.tasks') }}
           </a>
           <a mat-button routerLink="/sensors" routerLinkActive="ps-nav__link--active">
-            Sensoren
+            {{ i18n.t('nav.sensors') }}
           </a>
           <a mat-button routerLink="/species" routerLinkActive="ps-nav__link--active">
-            Artprofile
+            {{ i18n.t('nav.species') }}
           </a>
           <a mat-button routerLink="/containers" routerLinkActive="ps-nav__link--active">
-            Gefäße
+            {{ i18n.t('nav.containers') }}
           </a>
           <a mat-button routerLink="/fertilizers" routerLinkActive="ps-nav__link--active">
-            Dünger
+            {{ i18n.t('nav.fertilizers') }}
           </a>
           <a mat-button routerLink="/backups" routerLinkActive="ps-nav__link--active">
-            Backup
+            {{ i18n.t('nav.backupsShort') }}
           </a>
         </nav>
 
@@ -63,16 +64,26 @@ import { ThemeService } from './core/services/theme.service';
           @if (!isOnline()) {
             <span class="ps-offline-pill" role="status">
               <mat-icon aria-hidden="true">cloud_off</mat-icon>
-              <span>Offline</span>
+              <span>{{ i18n.t('app.offline') }}</span>
             </span>
           }
+
+          <button
+            mat-stroked-button
+            type="button"
+            class="ps-lang-btn"
+            (click)="i18n.toggle()"
+            [attr.aria-label]="i18n.t('app.switchLanguage')"
+            [matTooltip]="i18n.t('app.switchLanguage')">
+            {{ i18n.lang() === 'de' ? 'DE' : 'EN' }}
+          </button>
 
           <button
             mat-icon-button
             type="button"
             (click)="theme.toggle()"
-            [attr.aria-label]="theme.mode() === 'light' ? 'In den dunklen Modus wechseln' : 'In den hellen Modus wechseln'"
-            [matTooltip]="theme.mode() === 'light' ? 'Dunkler Modus' : 'Heller Modus'">
+            [attr.aria-label]="theme.mode() === 'light' ? i18n.t('app.switchDark') : i18n.t('app.switchLight')"
+            [matTooltip]="theme.mode() === 'light' ? i18n.t('app.darkMode') : i18n.t('app.lightMode')">
             <mat-icon>{{ theme.mode() === 'light' ? 'dark_mode' : 'light_mode' }}</mat-icon>
           </button>
         </div>
@@ -84,10 +95,10 @@ import { ThemeService } from './core/services/theme.service';
         <div class="ps-demo-bar__inner">
           <span class="ps-demo-bar__text">
             <mat-icon aria-hidden="true">science</mat-icon>
-            <strong>Demo-Modus:</strong> Synthetische Beispieldaten lokal im Browser (ohne Server).
+            <strong>{{ i18n.t('app.demoLabel') }}</strong> {{ i18n.t('app.demoText') }}
           </span>
           <button mat-stroked-button type="button" (click)="resetDemo()">
-            Demo zurücksetzen
+            {{ i18n.t('app.demoReset') }}
           </button>
         </div>
       </aside>
@@ -97,58 +108,58 @@ import { ThemeService } from './core/services/theme.service';
       <router-outlet />
     </main>
 
-    <nav class="ps-bottom-nav" aria-label="Mobile Navigation">
+    <nav class="ps-bottom-nav" [attr.aria-label]="i18n.t('app.mobileNavAria')">
       <a
         routerLink="/"
         routerLinkActive="ps-bottom-nav__item--active"
         [routerLinkActiveOptions]="{ exact: true }"
         class="ps-bottom-nav__item">
         <mat-icon aria-hidden="true">yard</mat-icon>
-        <span>Pflanzen</span>
+        <span>{{ i18n.t('nav.plants') }}</span>
       </a>
       <a
         routerLink="/tasks"
         routerLinkActive="ps-bottom-nav__item--active"
         class="ps-bottom-nav__item">
         <mat-icon aria-hidden="true">checklist</mat-icon>
-        <span>Aufgaben</span>
+        <span>{{ i18n.t('nav.tasks') }}</span>
       </a>
       <a
         routerLink="/sensors"
         routerLinkActive="ps-bottom-nav__item--active"
         class="ps-bottom-nav__item">
         <mat-icon aria-hidden="true">sensors</mat-icon>
-        <span>Sensoren</span>
+        <span>{{ i18n.t('nav.sensors') }}</span>
       </a>
       <a
         routerLink="/species"
         routerLinkActive="ps-bottom-nav__item--active"
         class="ps-bottom-nav__item">
         <mat-icon aria-hidden="true">menu_book</mat-icon>
-        <span>Arten</span>
+        <span>{{ i18n.t('nav.speciesShort') }}</span>
       </a>
       <button
         type="button"
         class="ps-bottom-nav__item"
         [matMenuTriggerFor]="mobileMoreMenu"
-        aria-label="Weitere Bereiche öffnen">
+        [attr.aria-label]="i18n.t('app.moreAria')">
         <mat-icon aria-hidden="true">more_horiz</mat-icon>
-        <span>Mehr</span>
+        <span>{{ i18n.t('nav.more') }}</span>
       </button>
     </nav>
 
     <mat-menu #mobileMoreMenu="matMenu" yPosition="above">
       <a mat-menu-item routerLink="/containers">
         <mat-icon>inventory_2</mat-icon>
-        <span>Gefäße</span>
+        <span>{{ i18n.t('nav.containers') }}</span>
       </a>
       <a mat-menu-item routerLink="/fertilizers">
         <mat-icon>science</mat-icon>
-        <span>Dünger</span>
+        <span>{{ i18n.t('nav.fertilizers') }}</span>
       </a>
       <a mat-menu-item routerLink="/backups">
-        <mat-icon>backup</mat-icon>
-        <span>Backup & Sicherheit</span>
+        <mat-icon>tune</mat-icon>
+        <span>{{ i18n.t('nav.backups') }}</span>
       </a>
     </mat-menu>
   `,
@@ -228,6 +239,16 @@ import { ThemeService } from './core/services/theme.service';
       align-items: center;
       gap: 0.35rem;
       flex-shrink: 0;
+    }
+
+    .ps-lang-btn {
+      min-width: 44px;
+      padding: 0 0.55rem;
+      height: 32px;
+      line-height: 30px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
     }
 
     .ps-offline-pill {
@@ -356,6 +377,7 @@ import { ThemeService } from './core/services/theme.service';
 })
 export class AppComponent implements OnInit, OnDestroy {
   readonly theme = inject(ThemeService);
+  readonly i18n = inject(I18nService);
   readonly isDemoMode = environment.demoMode;
   readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
 

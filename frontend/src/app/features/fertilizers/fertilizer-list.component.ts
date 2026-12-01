@@ -13,6 +13,7 @@ import {
   FertilizerType,
   formatFertilizerTypeLabel
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 @Component({
@@ -31,9 +32,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-page-head">
       <div>
-        <h1 class="ps-page-title">Düngerbibliothek</h1>
+        <h1 class="ps-page-title">{{ i18n.t('fertilizers.title') }}</h1>
         <p class="ps-page-subtitle">
-          Wiederverwendbare Dünger mit optionalem NPK-Verhältnis, Wirkungstyp (Flüssig-/Langzeitdünger) und Wirkungsdauer.
+          {{ i18n.t('fertilizers.subtitle') }}
         </p>
       </div>
       <button mat-flat-button color="primary" type="button" (click)="showForm.set(!showForm())">
@@ -254,6 +255,7 @@ export class FertilizerListComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
+  readonly i18n = inject(I18nService);
 
   readonly fertilizers = signal<Fertilizer[]>([]);
   readonly loading = signal<boolean>(true);

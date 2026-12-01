@@ -12,7 +12,9 @@ import {
   BackupArchiveInfo,
   formatBytes
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
+import { ThemeService } from '../../core/services/theme.service';
 
 @Component({
   selector: 'ps-backup-admin',
@@ -29,15 +31,50 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-page-head">
       <div>
-        <h1 class="ps-page-title">Backup, Export & Sicherheit</h1>
+        <h1 class="ps-page-title">{{ i18n.t('backups.title') }}</h1>
         <p class="ps-page-subtitle">
-          Konsistente Komplettsicherungen (SQLite + Originalfotos + SHA-256-Manifest), Wiederherstellung, Pflegehistorien-Export und Sicherheitsmodus.
+          {{ i18n.t('backups.subtitle') }}
         </p>
       </div>
       <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="createBackup()">
         <mat-icon>backup</mat-icon>
-        Backup jetzt erstellen
+        {{ i18n.t('backups.createNow') }}
       </button>
+    </section>
+
+    <section class="ps-card ps-admin-section">
+      <h2>{{ i18n.t('settings.title') }}</h2>
+      <p class="ps-muted">{{ i18n.t('settings.description') }}</p>
+      <div class="ps-settings-row">
+        <div class="ps-settings-group">
+          <span class="ps-settings-label">{{ i18n.t('settings.languageLabel') }}</span>
+          <div class="ps-settings-buttons">
+            <button
+              mat-stroked-button
+              [color]="i18n.lang() === 'de' ? 'primary' : undefined"
+              type="button"
+              [class.ps-settings-btn--active]="i18n.lang() === 'de'"
+              (click)="i18n.setLanguage('de')">
+              {{ i18n.t('settings.langDe') }}
+            </button>
+            <button
+              mat-stroked-button
+              [color]="i18n.lang() === 'en' ? 'primary' : undefined"
+              type="button"
+              [class.ps-settings-btn--active]="i18n.lang() === 'en'"
+              (click)="i18n.setLanguage('en')">
+              {{ i18n.t('settings.langEn') }}
+            </button>
+          </div>
+        </div>
+        <div class="ps-settings-group">
+          <span class="ps-settings-label">{{ i18n.t('settings.themeLabel') }}</span>
+          <button mat-stroked-button type="button" (click)="theme.toggle()">
+            <mat-icon>{{ theme.mode() === 'light' ? 'dark_mode' : 'light_mode' }}</mat-icon>
+            {{ theme.mode() === 'light' ? i18n.t('app.darkMode') : i18n.t('app.lightMode') }}
+          </button>
+        </div>
+      </div>
     </section>
 
     @if (authStatus(); as auth) {
@@ -242,6 +279,40 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       margin: 1.25rem 0;
     }
 
+    .ps-settings-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem 2rem;
+      margin-top: 0.75rem;
+    }
+
+    .ps-settings-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .ps-settings-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-settings-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .ps-settings-btn--active {
+      background: var(--ps-nav-active-bg);
+      border-color: var(--ps-brand);
+      color: var(--ps-brand);
+      font-weight: 600;
+    }
+
     .ps-visually-hidden {
       position: absolute;
       width: 1px;
@@ -256,6 +327,8 @@ export class BackupAdminComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  readonly i18n = inject(I18nService);
+  readonly theme = inject(ThemeService);
 
   readonly backups = signal<BackupArchiveInfo[]>([]);
   readonly authStatus = signal<AuthStatus | null>(null);

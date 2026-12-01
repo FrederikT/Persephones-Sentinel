@@ -15,6 +15,7 @@ import {
   formatMoisturePreferenceLabel,
   formatSubstrateLabel
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 @Component({
@@ -33,9 +34,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-page-head">
       <div>
-        <h1 class="ps-page-title">Lokale Artprofile</h1>
+        <h1 class="ps-page-title">{{ i18n.t('species.title') }}</h1>
         <p class="ps-page-subtitle">
-          Suche nach deutschen Trivialnamen oder botanischen Namen ohne externe Internetabhängigkeit. Individuelle Pflanzenanpassungen bleiben bei Profilupdates geschützt.
+          {{ i18n.t('species.subtitle') }}
         </p>
       </div>
       <button mat-stroked-button type="button" (click)="showImport.set(!showImport())">
@@ -279,6 +280,7 @@ export class SpeciesCatalogComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
+  readonly i18n = inject(I18nService);
   private readonly searchTrigger$ = new Subject<string>();
 
   readonly profiles = signal<SpeciesProfile[]>([]);

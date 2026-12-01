@@ -23,6 +23,7 @@ import {
   formatSensorSuitabilityLabel,
   formatSubstrateLabel
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 import {
   CareEventDialogComponent,
@@ -54,27 +55,27 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
     <div class="ps-back-row">
       <a mat-button routerLink="/">
         <mat-icon>arrow_back</mat-icon>
-        Zurück zur Übersicht
+        {{ i18n.t('detail.back') }}
       </a>
     </div>
 
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button mat-stroked-button type="button" (click)="loadPlant()">Erneut versuchen</button>
+        <button mat-stroked-button type="button" (click)="loadPlant()">{{ i18n.t('plants.retry') }}</button>
       </div>
     }
 
     @if (loading()) {
       <div class="ps-detail-loading">
         <mat-spinner diameter="36" />
-        <p>Pflanze wird geladen…</p>
+        <p>{{ i18n.t('detail.loading') }}</p>
       </div>
     } @else if (plant(); as p) {
       @if (p.assessment.containerConflict?.hasConflict) {
         <div class="ps-error-banner" role="alert">
           <span>
-            <strong>Gefäßkonflikt:</strong> {{ p.assessment.containerConflict?.conflictSummary }}
+            <strong>{{ i18n.t('plants.containerConflict') }}:</strong> {{ p.assessment.containerConflict?.conflictSummary }}
           </span>
         </div>
       }
@@ -94,16 +95,16 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
               [class.ps-badge--unknown]="p.assessment.moistureStatus === 'Unknown'"
               [class.ps-badge--check]="p.assessment.moistureStatus === 'Dry' || p.assessment.moistureStatus === 'TooWet'"
               [class.ps-badge--ok]="p.assessment.moistureStatus === 'Optimal' || p.assessment.moistureStatus === 'Moist' || p.assessment.moistureStatus === 'SlightlyMoist'">
-              {{ formatMoisture(p.assessment.moistureStatus) }}
+              {{ i18n.formatMoistureStatus(p.assessment.moistureStatus) }}
             </span>
             @if (p.isArchived) {
-              <span class="ps-badge ps-badge--archived">Archiviert</span>
+              <span class="ps-badge ps-badge--archived">{{ i18n.t('plants.archivedBadge') }}</span>
             } @else {
               <span
                 class="ps-badge"
                 [class.ps-badge--check]="p.assessment.recommendedAction === 'CheckMoisture' || p.assessment.recommendedAction === 'Water' || p.assessment.recommendedAction === 'HoldWatering'"
                 [class.ps-badge--ok]="p.assessment.recommendedAction === 'None'">
-                {{ formatAction(p.assessment.recommendedAction) }}
+                {{ i18n.formatAction(p.assessment.recommendedAction) }}
               </span>
             }
           </div>
@@ -834,6 +835,7 @@ export class PlantDetailComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  readonly i18n = inject(I18nService);
 
   readonly plant = signal<PlantDetail | null>(null);
   readonly photos = signal<PlantPhoto[]>([]);

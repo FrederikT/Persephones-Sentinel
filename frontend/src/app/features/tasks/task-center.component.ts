@@ -20,6 +20,7 @@ import {
   NotificationRecord,
   formatTaskPriorityLabel
 } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 @Component({
@@ -40,15 +41,15 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-page-head">
       <div>
-        <h1>Aufgaben & Benachrichtigungen</h1>
+        <h1>{{ i18n.t('tasks.title') }}</h1>
         <p class="ps-muted">
-          Alle Pflegeaufgaben und Prioritäten werden serverseitig berechnet. Verschieben ändert nur die Wiedervorlage – es werden keine Pflegeereignisse erfunden.
+          {{ i18n.t('tasks.subtitle') }}
         </p>
       </div>
       <div class="ps-head-actions">
         <button mat-stroked-button type="button" [disabled]="busy()" (click)="dispatchSummary()">
           <mat-icon>summarize</mat-icon>
-          Tageszusammenfassung erstellen
+          {{ i18n.t('tasks.dispatchSummary') }}
         </button>
       </div>
     </section>
@@ -56,19 +57,19 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     <div class="ps-task-layout">
       <section class="ps-card ps-section">
         <div class="ps-section-head">
-          <h2>Priorisierte Aufgaben ({{ tasks().length }})</h2>
+          <h2>{{ i18n.t('tasks.prioritized') }} ({{ tasks().length }})</h2>
           <mat-checkbox [checked]="showSnoozed()" (change)="toggleShowSnoozed($event.checked)">
-            Verschobene anzeigen
+            {{ i18n.t('tasks.showSnoozed') }}
           </mat-checkbox>
         </div>
 
         @if (loading()) {
           <div class="ps-loading">
             <mat-spinner diameter="32" />
-            <span>Aufgaben werden geladen…</span>
+            <span>{{ i18n.t('tasks.loading') }}</span>
           </div>
         } @else if (tasks().length === 0) {
-          <p class="ps-muted">Aktuell stehen keine offenen Aufgaben an.</p>
+          <p class="ps-muted">{{ i18n.t('tasks.empty') }}</p>
         } @else {
           <div class="ps-task-list">
             @for (task of tasks(); track task.plantId + ':' + task.category) {
@@ -88,7 +89,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                     [class.ps-badge--conflict]="task.priority === 'Critical'"
                     [class.ps-badge--check]="task.priority === 'CareRecommended' || task.priority === 'Check'"
                     [class.ps-badge--unknown]="task.priority === 'Info'">
-                    {{ formatPriority(task.priority) }}
+                    {{ i18n.formatTaskPriority(task.priority) }}
                   </span>
                 </div>
 
@@ -98,24 +99,24 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                 <p class="ps-muted ps-small">{{ task.resolvingActionHint }}</p>
 
                 <div class="ps-task-card__actions">
-                  <a mat-stroked-button [routerLink]="['/plants', task.plantId]">Zur Pflanze</a>
+                  <a mat-stroked-button [routerLink]="['/plants', task.plantId]">{{ i18n.t('tasks.goToPlant') }}</a>
 
                   @if (task.isSnoozed) {
                     <span class="ps-muted ps-small">
-                      Verschoben bis {{ task.snoozedUntilUtc | date: 'dd.MM.yyyy, HH:mm' }}
+                      {{ i18n.t('tasks.snoozedUntil') }} {{ task.snoozedUntilUtc | date: 'dd.MM.yyyy, HH:mm' }}
                     </span>
                     <button mat-button type="button" [disabled]="busy()" (click)="clearSnooze(task)">
-                      Wieder aktivieren
+                      {{ i18n.t('tasks.unsnooze') }}
                     </button>
                   } @else {
                     <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 1)">
-                      +1 Tag
+                      {{ i18n.t('tasks.snooze1d') }}
                     </button>
                     <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 3)">
-                      +3 Tage
+                      {{ i18n.t('tasks.snooze3d') }}
                     </button>
                     <button mat-button type="button" [disabled]="busy()" (click)="snooze(task, 7)">
-                      +7 Tage
+                      {{ i18n.t('tasks.snooze7d') }}
                     </button>
                   }
                 </div>
@@ -404,6 +405,7 @@ export class TaskCenterComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly fb = inject(FormBuilder);
   private readonly snackBar = inject(MatSnackBar);
+  readonly i18n = inject(I18nService);
 
   readonly tasks = signal<CareTask[]>([]);
   readonly notifications = signal<NotificationRecord[]>([]);

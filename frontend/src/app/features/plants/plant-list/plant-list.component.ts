@@ -15,11 +15,9 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
 import {
-  PlantSummary,
-  formatActionLabel,
-  formatMoistureStatusLabel,
-  formatSubstrateLabel
+  PlantSummary
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 import { BulkCareDialogComponent } from '../bulk-care-dialog/bulk-care-dialog.component';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
@@ -45,32 +43,32 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
   template: `
     <section class="ps-page-head">
       <div>
-        <h1 class="ps-page-title">Meine Pflanzen</h1>
+        <h1 class="ps-page-title">{{ i18n.t('plants.title') }}</h1>
         <p class="ps-page-subtitle">
-          Sensorlose Verwaltung, lokale Artprofile, gemeinsame Gefäße und manuelles Gießprotokoll.
+          {{ i18n.t('plants.subtitle') }}
         </p>
       </div>
       <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
         <mat-icon>add</mat-icon>
-        Pflanze anlegen
+        {{ i18n.t('plants.add') }}
       </button>
     </section>
 
-    <section class="ps-filters ps-card" aria-label="Filter und Suche">
+    <section class="ps-filters ps-card" [attr.aria-label]="i18n.t('plants.filtersAria')">
       <mat-form-field appearance="outline" class="ps-filters__search">
-        <mat-label>Pflanzen suchen</mat-label>
+        <mat-label>{{ i18n.t('plants.searchLabel') }}</mat-label>
         <input
           matInput
           [ngModel]="searchTerm()"
           (ngModelChange)="onSearchChange($event)"
-          placeholder="Spitzname, Art, Raum, Gefäß…" />
+          [placeholder]="i18n.t('plants.searchPlaceholder')" />
         <mat-icon matSuffix aria-hidden="true">search</mat-icon>
       </mat-form-field>
 
       <mat-form-field appearance="outline" class="ps-filters__location">
-        <mat-label>Raum / Standort</mat-label>
+        <mat-label>{{ i18n.t('plants.locationLabel') }}</mat-label>
         <mat-select [ngModel]="selectedLocation()" (ngModelChange)="onLocationChange($event)">
-          <mat-option value="">Alle Standorte</mat-option>
+          <mat-option value="">{{ i18n.t('plants.allLocations') }}</mat-option>
           @for (loc of locations(); track loc) {
             <mat-option [value]="loc">{{ loc }}</mat-option>
           }
@@ -80,26 +78,26 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <mat-slide-toggle
         [checked]="includeArchived()"
         (change)="onIncludeArchivedChange($event.checked)">
-        Archivierte anzeigen
+        {{ i18n.t('plants.includeArchived') }}
       </mat-slide-toggle>
     </section>
 
     @if (selectedCount() > 0) {
       <section class="ps-bulk-bar ps-card" aria-label="Sammelaktion">
-        <span><strong>{{ selectedCount() }}</strong> Pflanzen ausgewählt</span>
+        <span><strong>{{ i18n.t('plants.selectedCount', { count: selectedCount() }) }}</strong></span>
         <div class="ps-bulk-bar__actions">
           <button mat-flat-button color="primary" type="button" [disabled]="bulkSubmitting() || loading()" (click)="openBulkDialog()">
             <mat-icon>checklist</mat-icon>
-            {{ bulkSubmitting() ? 'Speichert…' : 'Sammelaktion starten' }}
+            {{ bulkSubmitting() ? i18n.t('plants.saving') : i18n.t('plants.bulkStart') }}
           </button>
-          <button mat-button type="button" (click)="clearSelection()">Auswahl aufheben</button>
+          <button mat-button type="button" (click)="clearSelection()">{{ i18n.t('plants.clearSelection') }}</button>
         </div>
       </section>
     } @else if (activeVisiblePlants().length > 1) {
       <div class="ps-select-all-row">
         <button mat-button type="button" (click)="selectAllVisible()">
           <mat-icon>select_all</mat-icon>
-          Alle ({{ activeVisiblePlants().length }}) für Sammelaktion auswählen
+          {{ i18n.t('plants.selectAll', { count: activeVisiblePlants().length }) }}
         </button>
       </div>
     }
@@ -107,22 +105,22 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button mat-stroked-button type="button" (click)="loadPlants()">Erneut versuchen</button>
+        <button mat-stroked-button type="button" (click)="loadPlants()">{{ i18n.t('plants.retry') }}</button>
       </div>
     }
 
     @if (loading()) {
       <div class="ps-state-box">
         <mat-spinner diameter="36" />
-        <p>Pflanzen werden geladen…</p>
+        <p>{{ i18n.t('plants.loading') }}</p>
       </div>
     } @else if (!errorMessage() && plants().length === 0) {
       <div class="ps-state-box ps-card">
         <mat-icon class="ps-state-box__icon" aria-hidden="true">yard</mat-icon>
-        <h2>Noch keine Pflanzen gefunden</h2>
-        <p>Lege deine erste Zimmerpflanze an – mit lokalem Artprofil oder ganz ohne vollständige Artbestimmung.</p>
+        <h2>{{ i18n.t('plants.emptyTitle') }}</h2>
+        <p>{{ i18n.t('plants.emptyText') }}</p>
         <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
-          Erste Pflanze anlegen
+          {{ i18n.t('plants.emptyCta') }}
         </button>
       </div>
     } @else if (plants().length > 0) {
@@ -131,7 +129,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
           <article class="ps-plant-card ps-card" [class.ps-plant-card--archived]="plant.isArchived">
             @if (plant.primaryPhotoThumbnailUrl; as thumbUrl) {
               <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__thumb">
-                <img [src]="thumbUrl" [alt]="'Aktuelles Foto von ' + plant.primaryLabel" loading="lazy" />
+                <img [src]="thumbUrl" [alt]="plant.primaryLabel" loading="lazy" />
               </a>
             }
             <div class="ps-plant-card__head">
@@ -140,7 +138,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                   <mat-checkbox
                     [checked]="isSelected(plant.id)"
                     (change)="toggleSelection(plant.id, $event.checked)"
-                    [aria-label]="'Pflanze ' + plant.primaryLabel + ' für Sammelaktion auswählen'" />
+                    [aria-label]="plant.primaryLabel" />
                 }
                 <div>
                   <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__title">
@@ -153,7 +151,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
               </div>
 
               @if (plant.isArchived) {
-                <span class="ps-badge ps-badge--archived">Archiviert</span>
+                <span class="ps-badge ps-badge--archived">{{ i18n.t('plants.archivedBadge') }}</span>
               }
             </div>
 
@@ -164,7 +162,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
               @if (plant.containerName) {
                 <span><mat-icon aria-hidden="true">inventory_2</mat-icon> {{ plant.containerName }}</span>
               }
-              <span><mat-icon aria-hidden="true">layers</mat-icon> {{ formatSubstrate(plant.effectiveSubstrateType) }}</span>
+              <span><mat-icon aria-hidden="true">layers</mat-icon> {{ i18n.formatSubstrate(plant.effectiveSubstrateType) }}</span>
             </div>
 
             <div class="ps-plant-card__badges">
@@ -173,17 +171,17 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                 [class.ps-badge--unknown]="plant.assessment.moistureStatus === 'Unknown'"
                 [class.ps-badge--check]="plant.assessment.moistureStatus === 'Dry' || plant.assessment.moistureStatus === 'TooWet'"
                 [class.ps-badge--ok]="plant.assessment.moistureStatus === 'Optimal' || plant.assessment.moistureStatus === 'Moist' || plant.assessment.moistureStatus === 'SlightlyMoist'">
-                {{ formatMoisture(plant.assessment.moistureStatus) }}
+                {{ i18n.formatMoistureStatus(plant.assessment.moistureStatus) }}
               </span>
 
               @if (plant.assessment.containerConflict?.hasConflict) {
-                <span class="ps-badge ps-badge--conflict">Gefäßkonflikt</span>
+                <span class="ps-badge ps-badge--conflict">{{ i18n.t('plants.containerConflict') }}</span>
               } @else if (!plant.isArchived) {
                 <span
                   class="ps-badge"
                   [class.ps-badge--check]="plant.assessment.recommendedAction === 'CheckMoisture' || plant.assessment.recommendedAction === 'Water' || plant.assessment.recommendedAction === 'HoldWatering'"
                   [class.ps-badge--ok]="plant.assessment.recommendedAction === 'None'">
-                  {{ formatAction(plant.assessment.recommendedAction) }}
+                  {{ i18n.formatAction(plant.assessment.recommendedAction) }}
                 </span>
               }
 
@@ -193,7 +191,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                   [class.ps-badge--check]="mp.recommendedAction === 'CheckMoisture' || mp.recommendedAction === 'Water' || mp.recommendedAction === 'HoldWatering'"
                   [class.ps-badge--unknown]="mp.recommendedAction === 'None' && mp.moistureStatus === 'Unknown'"
                   [class.ps-badge--ok]="mp.recommendedAction === 'None' && mp.moistureStatus !== 'Unknown'">
-                  Moosstab: {{ mp.recommendedAction === 'None' && mp.moistureStatus === 'Unknown' ? formatMoisture(mp.moistureStatus) : formatAction(mp.recommendedAction) }}
+                  {{ i18n.t('plants.mossPolePrefix') }}: {{ mp.recommendedAction === 'None' && mp.moistureStatus === 'Unknown' ? i18n.formatMoistureStatus(mp.moistureStatus) : i18n.formatAction(mp.recommendedAction) }}
                 </span>
               }
             </div>
@@ -205,9 +203,9 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
             <div class="ps-plant-card__footer">
               <span class="ps-plant-card__watered">
                 @if (plant.assessment.lastWateredAtUtc) {
-                  Zuletzt gegossen: {{ plant.assessment.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                  {{ i18n.t('plants.lastWatered') }} {{ plant.assessment.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
                 } @else {
-                  Noch kein Gießereignis
+                  {{ i18n.t('plants.noWateringYet') }}
                 }
               </span>
 
@@ -220,10 +218,10 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                     [disabled]="wateringPlantId() === plant.id"
                     (click)="quickWater(plant)">
                     <mat-icon>water_drop</mat-icon>
-                    Jetzt gegossen
+                    {{ i18n.t('plants.quickWater') }}
                   </button>
                 }
-                <a mat-button [routerLink]="['/plants', plant.id]">Details</a>
+                <a mat-button [routerLink]="['/plants', plant.id]">{{ i18n.t('plants.details') }}</a>
               </div>
             </div>
           </article>
@@ -514,6 +512,7 @@ export class PlantListComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
+  readonly i18n = inject(I18nService);
   private readonly reloadTrigger$ = new Subject<void>();
 
   readonly plants = signal<PlantSummary[]>([]);
@@ -527,10 +526,6 @@ export class PlantListComponent implements OnInit {
   readonly searchTerm = signal<string>('');
   readonly selectedLocation = signal<string>('');
   readonly includeArchived = signal<boolean>(false);
-
-  readonly formatSubstrate = formatSubstrateLabel;
-  readonly formatMoisture = formatMoistureStatusLabel;
-  readonly formatAction = formatActionLabel;
 
   ngOnInit(): void {
     this.reloadTrigger$
