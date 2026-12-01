@@ -4,6 +4,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { environment } from '../environments/environment';
+import { resetDemoState } from './core/demo/demo-backend.interceptor';
 import { ThemeService } from './core/services/theme.service';
 
 @Component({
@@ -76,6 +78,20 @@ import { ThemeService } from './core/services/theme.service';
         </div>
       </div>
     </header>
+
+    @if (isDemoMode) {
+      <aside class="ps-demo-bar" role="status" aria-label="Demo-Modus-Hinweis">
+        <div class="ps-demo-bar__inner">
+          <span class="ps-demo-bar__text">
+            <mat-icon aria-hidden="true">science</mat-icon>
+            <strong>Demo-Modus:</strong> Synthetische Beispieldaten lokal im Browser (ohne Server).
+          </span>
+          <button mat-stroked-button type="button" (click)="resetDemo()">
+            Demo zurücksetzen
+          </button>
+        </div>
+      </aside>
+    }
 
     <main class="ps-container">
       <router-outlet />
@@ -232,6 +248,38 @@ import { ThemeService } from './core/services/theme.service';
       }
     }
 
+    .ps-demo-bar {
+      background: var(--ps-surface-subtle);
+      border-bottom: 1px solid var(--ps-border);
+      font-size: 0.84rem;
+      color: var(--ps-text);
+    }
+
+    .ps-demo-bar__inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0.45rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem 0.75rem;
+    }
+
+    .ps-demo-bar__text {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: var(--ps-accent);
+      }
+    }
+
     .ps-bottom-nav {
       display: none;
     }
@@ -252,6 +300,10 @@ import { ThemeService } from './core/services/theme.service';
 
       .ps-brand__title {
         font-size: 0.98rem;
+      }
+
+      .ps-demo-bar__inner {
+        padding: 0.5rem 0.85rem;
       }
 
       .ps-bottom-nav {
@@ -304,7 +356,15 @@ import { ThemeService } from './core/services/theme.service';
 })
 export class AppComponent implements OnInit, OnDestroy {
   readonly theme = inject(ThemeService);
+  readonly isDemoMode = environment.demoMode;
   readonly isOnline = signal<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+
+  resetDemo(): void {
+    resetDemoState();
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  }
 
   private readonly onOnline = () => this.isOnline.set(true);
   private readonly onOffline = () => this.isOnline.set(false);

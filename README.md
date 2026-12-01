@@ -176,6 +176,22 @@ Persephone's Sentinel funktioniert **vollständig ohne Sensoren** (`Sentinel__Se
 
 ---
 
+## Statische Demo (ohne Backend / GitHub Pages)
+
+Für Vorschau- und Testzwecke ohne laufendes Backend existiert eine eigenständige Angular-Konfiguration (`demo`), die `/api/v1/*`-Aufrufe über einen clientseitigen Mock-Interceptor (`localStorage`, synthetische Beispieldaten inkl. Moosstab, kalibriertem Demo-Sensor und Gefäßkonflikt) bedient:
+
+```bash
+# Lokal im Demo-Modus starten (ohne .NET-Backend)
+npm --prefix frontend run start:demo
+
+# Statisches GitHub-Pages-Bundle erzeugen
+npm --prefix frontend run build:demo -- --base-href /Persephones-Sentinel/
+```
+
+Der Workflow `.github/workflows/pages.yml` baut und veröffentlicht dieses statische Demo-Bundle automatisch über GitHub Pages (sofern GitHub Pages im Repository aktiviert ist). Im Produktions-Build (`npm --prefix frontend run build` / Docker Compose) bleibt der Demo-Interceptor deaktiviert.
+
+---
+
 ## Weiterführende Dokumentation
 
 - [Fachlicher Anforderungskatalog V1.1](Persephones_Sentinel_Anforderungskatalog_V1.1.md)
