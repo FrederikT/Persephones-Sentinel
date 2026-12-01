@@ -18,8 +18,10 @@ import {
   NotificationDispatchResult,
   NotificationPreference,
   NotificationRecord,
+  PhotoStorageSummary,
   PlantContainer,
   PlantDetail,
+  PlantPhoto,
   PlantSummary,
   RecordManualCheckRequest,
   RecordWateringRequest,
@@ -30,6 +32,7 @@ import {
   SpeciesProfile,
   UpdateCareEventRequest,
   UpdateNotificationPreferenceRequest,
+  UpdatePlantPhotoRequest,
   UpdatePlantProfileOverrideRequest,
   UpsertContainerRequest,
   UpsertFertilizerRequest,
@@ -269,5 +272,51 @@ export class PlantApiService {
       {},
       { params }
     );
+  }
+
+  listPlantPhotos(plantId: string): Observable<PlantPhoto[]> {
+    return this.http.get<PlantPhoto[]>(
+      `/api/v1/plants/${encodeURIComponent(plantId)}/photos`
+    );
+  }
+
+  uploadPlantPhoto(
+    plantId: string,
+    file: File,
+    capturedAtUtc: string | null,
+    careEventId: string | null,
+    notes: string | null
+  ): Observable<PlantPhoto> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    if (capturedAtUtc) {
+      formData.append('capturedAtUtc', capturedAtUtc);
+    }
+    if (careEventId) {
+      formData.append('careEventId', careEventId);
+    }
+    if (notes) {
+      formData.append('notes', notes);
+    }
+
+    return this.http.post<PlantPhoto>(
+      `/api/v1/plants/${encodeURIComponent(plantId)}/photos`,
+      formData
+    );
+  }
+
+  updatePlantPhoto(photoId: string, request: UpdatePlantPhotoRequest): Observable<PlantPhoto> {
+    return this.http.put<PlantPhoto>(
+      `/api/v1/photos/${encodeURIComponent(photoId)}`,
+      request
+    );
+  }
+
+  deletePlantPhoto(photoId: string): Observable<void> {
+    return this.http.delete<void>(`/api/v1/photos/${encodeURIComponent(photoId)}`);
+  }
+
+  getPhotoStorageSummary(): Observable<PhotoStorageSummary> {
+    return this.http.get<PhotoStorageSummary>('/api/v1/photos/storage-summary');
   }
 }

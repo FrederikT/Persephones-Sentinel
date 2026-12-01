@@ -10,6 +10,8 @@ services:
       Sentinel__Database__ApplyMigrationsOnStartup: ${Sentinel__Database__ApplyMigrationsOnStartup:-true}
       Sentinel__Security__AuthMode: ${Sentinel__Security__AuthMode:-LocalTrusted}
       Sentinel__Cors__AllowedOrigins__0: ${Sentinel__Cors__AllowedOrigins__0:-http://localhost:8080}
+      Sentinel__Media__StorageRoot: ${Sentinel__Media__StorageRoot:-/data/photos}
+      Sentinel__Media__MaxUploadSizeMb: ${Sentinel__Media__MaxUploadSizeMb:-15}
       Sentinel__Sensors__IngestEnabled: ${Sentinel__Sensors__IngestEnabled:-false}
       Sentinel__Sensors__IngestApiKey: ${Sentinel__Sensors__IngestApiKey:-}
       Sentinel__Sensors__AllowUnauthenticatedIngest: ${Sentinel__Sensors__AllowUnauthenticatedIngest:-false}

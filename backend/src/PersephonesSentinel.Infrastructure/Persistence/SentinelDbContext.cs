@@ -26,6 +26,7 @@ public sealed class SentinelDbContext : DbContext
     public DbSet<CareTaskSnooze> CareTaskSnoozes => Set<CareTaskSnooze>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<NotificationRecord> NotificationRecords => Set<NotificationRecord>();
+    public DbSet<PlantPhoto> PlantPhotos => Set<PlantPhoto>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -408,6 +409,37 @@ public sealed class SentinelDbContext : DbContext
 
             entity.HasIndex(n => new { n.DeduplicationKey, n.CreatedAtUtc });
             entity.HasIndex(n => new { n.IsRead, n.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<PlantPhoto>(entity =>
+        {
+            entity.ToTable("PlantPhotos");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
+
+            entity.Property(p => p.OriginalFileName).HasMaxLength(PlantPhoto.MaxOriginalFileNameLength).IsRequired();
+            entity.Property(p => p.StorageKey).HasMaxLength(PlantPhoto.MaxStorageKeyLength).IsRequired();
+            entity.Property(p => p.ThumbnailKey).HasMaxLength(PlantPhoto.MaxStorageKeyLength).IsRequired();
+            entity.Property(p => p.ContentType).HasMaxLength(PlantPhoto.MaxContentTypeLength).IsRequired();
+            entity.Property(p => p.FileSizeBytes).IsRequired();
+            entity.Property(p => p.ThumbnailSizeBytes).IsRequired();
+            entity.Property(p => p.Sha256Hex).HasMaxLength(64).IsRequired();
+            entity.Property(p => p.CapturedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(p => p.UploadedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
+            entity.Property(p => p.Notes).HasMaxLength(PlantPhoto.MaxNotesLength);
+
+            entity.HasOne(p => p.Plant)
+                .WithMany()
+                .HasForeignKey(p => p.PlantId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(p => p.CareEvent)
+                .WithMany()
+                .HasForeignKey(p => p.CareEventId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(p => new { p.PlantId, p.CapturedAtUtc });
+            entity.HasIndex(p => p.CareEventId);
         });
     }
 }

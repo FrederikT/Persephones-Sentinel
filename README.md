@@ -2,15 +2,16 @@
 
 **Persephone's Sentinel** ist eine eigenständige, selbst gehostete Pflanzenpflege-Webanwendung (PWA) mit optionaler Bodenfeuchtigkeitssensor-Unterstützung. Sie verbindet Pflanzenverwaltung, Pflegeprotokolle, manuelle Kontrollen und vorsichtige, nachvollziehbare Pflegeempfehlungen – ohne fehlende Messwerte als Scheingenauigkeit auszugeben.
 
-> **Projektstatus:** Meilenstein 1–5.5 (Pflanzenverwaltung, Artprofile + JSON-Import, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, Pflegeprotokoll + Sammelaktionen, manuelle Feuchtigkeitskontrollen, optionale Sensorik + ADR-0006-Ingest, vorsichtig adaptive Kontrollintervalle, priorisierte Aufgaben-Engine mit Snooze, In-App-Benachrichtigungen, Webhook-Kanal & serverseitiger Scheduler sowie getrennte Moosstab-Bewässerung und -Kontrolle) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Projektstatus:** Meilenstein 1–6 (Pflanzenverwaltung, Artprofile + JSON-Import, Standorthistorie, gemeinsame Gefäße inkl. Konflikterkennung, Düngerbibliothek, Pflegeprotokoll + Sammelaktionen, manuelle Feuchtigkeitskontrollen, optionale Sensorik + ADR-0006-Ingest, vorsichtig adaptive Kontrollintervalle, priorisierte Aufgaben-Engine mit Snooze, In-App-Benachrichtigungen, Webhook-Kanal & serverseitiger Scheduler, getrennte Moosstab-Bewässerung/-Kontrolle sowie chronologische Fotogalerie, Originalerhalt, WebP-Vorschaubilder & manueller Vorher-Nachher-Vergleich) sind implementiert. Die vollständige Roadmap für V1.0 findest du in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ---
 
 ## Wesentliche Features (aktueller Stand & V1.0-Scope)
 
-### Bereits in Meilenstein 1–5.5 verfügbar
+### Bereits in Meilenstein 1–6 verfügbar
 - **Pflanzenverwaltung ohne Sensorzwang:** Pflanzen einzeln anlegen, bearbeiten, anzeigen, archivieren/wiederherstellen – auch bei noch unbekannter Pflanzenart (`PS-PL-001` bis `PS-PL-011`).
 - **Getrennte Moosstab-Unterstützung:** Optionale Moosstab-Konfiguration pro Pflanze (Substrattyp, eigenes Kontrollintervall) mit sauberer Trennung von Topf und Moosstab (`CareTarget`: `Pot` vs. `MossPole`) bei Gießereignissen (inkl. Sammelaktionen), manuellen Feuchtigkeitskontrollen, Zustandsbewertung und eigenständigen Moosstab-Aufgaben (`PS-PL-012`, `PS-SE-014`, `PS-CA-014`, `PS-RE-013`, `PS-RU-019`).
+- **Fotogalerie & manueller Vorher-Nachher-Vergleich:** Mehrfach-Upload (JPEG, PNG, WebP) mit Magic-Bytes-Prüfung, konfigurierbarem Größenlimit (`Sentinel:Media:MaxUploadSizeMb`), unverändertem Originalerhalt, automatischen WebP-Vorschaubildern, getrenntem Aufnahme- und Uploadzeitpunkt, Fotonotizen, optionaler Pflegeereignis-Verknüpfung, Speicherübersicht, Primärfoto in der Übersicht und manuellem Zwei-Bilder-Vergleich (`PS-IM-001` bis `PS-IM-008`, `PS-UI-002`, `PS-RU-016`, `QS-08`; ohne KI-Analyse).
 - **Lokale Artprofile & JSON-Import:** Kuratierte Zimmerpflanzen-Bibliothek mit Suche nach deutschem Trivialnamen oder botanischem Namen, Datenherkunft/Unsicherheitshinweisen, JSON-Import und geschützten pflanzenspezifischen Überschreibungen (`PS-PF-001` bis `PS-PF-009`).
 - **Standorthistorie & gemeinsame Gefäße:** Automatische Historisierung von Standortwechseln sowie optionale gemeinsame Pflanzgefäße mit automatischer Konflikterkennung bei widersprüchlichen Feuchtigkeitsansprüchen (`PS-PL-006`, `PS-PL-008`, `PS-PL-010`, `PS-PL-011`).
 - **Düngerbibliothek, Pflegeprotokoll & Sammelaktionen:** Wiederverwendbare Düngerbibliothek (Flüssig-/Langzeitdünger, optional NPK & Wirkungsdauer), Gießen, Düngen, Umtopfen (inkl. vorgedüngtem Substrat), Rückschnitt, freie Notizen, rückwirkende Korrektur, nicht-destruktives Storno sowie atomare Sammelaktionen mit Vorschau und individuellen Abweichungen (`PS-CA-001` bis `PS-CA-013`).
@@ -20,8 +21,7 @@
 - **Responsive PWA mit Light/Dark-Design:** Eigenes botanisches Designsystem auf Basis von Angular Material mit lokal gebündelten Icons, mobile-first bedienbar und als PWA installierbar (`PS-UI-001`, `PS-AR-004`).
 
 ### Geplante V1.0-Meilensteine (Roadmap)
-- Chronologische Fotogalerie, Originalerhalt, Vorschaubilder & Zwei-Bilder-Vergleich (Meilenstein 6)
-- Konsistente Komplettbackups (DB + Fotos + Manifest), Restore & Sicherheits-Hardening (Meilenstein 7)
+- Konsistente Komplettbackups (DB + Fotos + Manifest), Restore, CSV/JSON-Export & Sicherheits-Hardening (Meilenstein 7)
 
 ---
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatActionLabel,
+  formatBytes,
   formatCareEventTypeLabel,
   formatCareTargetLabel,
   formatFertilizerTypeLabel,
@@ -60,5 +61,11 @@ describe('plant.models formatting helpers', () => {
   it('maps care target labels cleanly for pot and moss pole', () => {
     expect(formatCareTargetLabel('Pot')).toBe('Topf');
     expect(formatCareTargetLabel('MossPole')).toBe('Moosstab');
+  });
+
+  it('formats photo file sizes cleanly', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(2 * 1024 * 1024)).toBe('2.00 MB');
   });
 });

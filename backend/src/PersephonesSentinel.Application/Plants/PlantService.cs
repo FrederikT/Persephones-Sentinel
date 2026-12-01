@@ -17,6 +17,7 @@ public sealed class PlantService
     private readonly IContainerRepository _containerRepository;
     private readonly IManualCheckRepository _manualCheckRepository;
     private readonly ISensorRepository _sensorRepository;
+    private readonly IPlantPhotoRepository _photoRepository;
     private readonly IClock _clock;
 
     public PlantService(
@@ -25,6 +26,7 @@ public sealed class PlantService
         IContainerRepository containerRepository,
         IManualCheckRepository manualCheckRepository,
         ISensorRepository sensorRepository,
+        IPlantPhotoRepository photoRepository,
         IClock clock)
     {
         _repository = repository;
@@ -32,6 +34,7 @@ public sealed class PlantService
         _containerRepository = containerRepository;
         _manualCheckRepository = manualCheckRepository;
         _sensorRepository = sensorRepository;
+        _photoRepository = photoRepository;
         _clock = clock;
     }
 
@@ -67,6 +70,9 @@ public sealed class PlantService
             plantIds,
             containerIds,
             cancellationToken);
+        var primaryPhotoIds = await _photoRepository.GetPrimaryPhotoIdsForPlantsAsync(
+            plantIds,
+            cancellationToken);
 
         return plants
             .Select(plant =>
@@ -75,7 +81,8 @@ public sealed class PlantService
                 latestMossChecks.TryGetValue(plant.Id, out var latestMossCheck);
                 var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
                 var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
-                return MapSummary(plant, nowUtc, latestCheck, latestMossCheck, recentChecks, activeSensor);
+                Guid? primaryPhotoId = primaryPhotoIds.TryGetValue(plant.Id, out var pid) ? pid : null;
+                return MapSummary(plant, nowUtc, latestCheck, latestMossCheck, recentChecks, activeSensor, primaryPhotoId);
             })
             .OrderBy(p => p.IsArchived)
             .ThenByDescending(p =>
@@ -270,13 +277,17 @@ public sealed class PlantService
             plantIds,
             containerIds,
             cancellationToken);
+        var primaryPhotoIds = await _photoRepository.GetPrimaryPhotoIdsForPlantsAsync(
+            plantIds,
+            cancellationToken);
 
         var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
         latestMossChecks.TryGetValue(plant.Id, out var latestMossCheck);
         var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
         var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
+        Guid? primaryPhotoId = primaryPhotoIds.TryGetValue(plant.Id, out var pid) ? pid : null;
 
-        return MapDetail(plant, nowUtc, manualChecks, latestCheck, latestMossCheck, recentChecks, activeSensor);
+        return MapDetail(plant, nowUtc, manualChecks, latestCheck, latestMossCheck, recentChecks, activeSensor, primaryPhotoId);
     }
 
     private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(
@@ -328,7 +339,8 @@ public sealed class PlantService
         ManualCheck? latestManualCheck,
         ManualCheck? latestMossPoleManualCheck,
         IReadOnlyList<ManualCheck> recentManualChecks,
-        ActiveSensorSnapshot? activeSensor)
+        ActiveSensorSnapshot? activeSensor,
+        Guid? primaryPhotoId)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
@@ -354,7 +366,9 @@ public sealed class PlantService
             MapAssessment(assessment),
             plant.HasMossPole,
             plant.MossPoleSubstrateType,
-            plant.MossPoleCheckIntervalDays);
+            plant.MossPoleCheckIntervalDays,
+            primaryPhotoId,
+            primaryPhotoId.HasValue ? $"/api/v1/photos/{primaryPhotoId.Value}/thumbnail" : null);
     }
 
     private static PlantDetailDto MapDetail(
@@ -364,7 +378,8 @@ public sealed class PlantService
         ManualCheck? latestManualCheck,
         ManualCheck? latestMossPoleManualCheck,
         IReadOnlyList<ManualCheck> recentManualChecks,
-        ActiveSensorSnapshot? activeSensor)
+        ActiveSensorSnapshot? activeSensor,
+        Guid? primaryPhotoId)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
@@ -457,7 +472,9 @@ public sealed class PlantService
             activeSensorDto,
             plant.HasMossPole,
             plant.MossPoleSubstrateType,
-            plant.MossPoleCheckIntervalDays);
+            plant.MossPoleCheckIntervalDays,
+            primaryPhotoId,
+            primaryPhotoId.HasValue ? $"/api/v1/photos/{primaryPhotoId.Value}/thumbnail" : null);
     }
 
     private static PlantCareAssessmentDto MapAssessment(PlantCareAssessment assessment) =>

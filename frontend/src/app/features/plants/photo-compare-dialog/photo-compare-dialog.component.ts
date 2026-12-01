@@ -1,0 +1,162 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { PlantPhoto } from '../../../core/models/plant.models';
+
+export interface PhotoCompareDialogData {
+  plantLabel: string;
+  photos: PlantPhoto[];
+}
+
+@Component({
+  selector: 'ps-photo-compare-dialog',
+  standalone: true,
+  imports: [
+    DatePipe,
+    FormsModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatButtonModule
+  ],
+  template: `
+    <h2 mat-dialog-title>Vorher-Nachher-Vergleich – {{ data.plantLabel }}</h2>
+
+    <mat-dialog-content class="ps-compare-content">
+      <p class="ps-compare-intro">
+        Wähle zwei beliebige Fotos aus der chronologischen Galerie zum direkten visuellen Vergleich aus.
+      </p>
+
+      <div class="ps-compare-grid">
+        <div class="ps-compare-pane">
+          <mat-form-field appearance="outline" class="ps-full-width">
+            <mat-label>Vorher (Foto A)</mat-label>
+            <mat-select [ngModel]="leftPhotoId()" (ngModelChange)="leftPhotoId.set($event)">
+              @for (p of data.photos; track p.id) {
+                <mat-option [value]="p.id">
+                  {{ p.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }} {{ p.notes ? '· ' + p.notes : '' }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          @if (leftPhoto(); as lp) {
+            <figure class="ps-compare-figure">
+              <img [src]="lp.originalUrl" [alt]="'Vorher-Foto vom ' + lp.capturedAtUtc" />
+              <figcaption>
+                <strong>{{ lp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                @if (lp.widthPx && lp.heightPx) {
+                  <span> · {{ lp.widthPx }} × {{ lp.heightPx }} px</span>
+                }
+                @if (lp.notes) {
+                  <p>{{ lp.notes }}</p>
+                }
+              </figcaption>
+            </figure>
+          }
+        </div>
+
+        <div class="ps-compare-pane">
+          <mat-form-field appearance="outline" class="ps-full-width">
+            <mat-label>Nachher (Foto B)</mat-label>
+            <mat-select [ngModel]="rightPhotoId()" (ngModelChange)="rightPhotoId.set($event)">
+              @for (p of data.photos; track p.id) {
+                <mat-option [value]="p.id">
+                  {{ p.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }} {{ p.notes ? '· ' + p.notes : '' }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          @if (rightPhoto(); as rp) {
+            <figure class="ps-compare-figure">
+              <img [src]="rp.originalUrl" [alt]="'Nachher-Foto vom ' + rp.capturedAtUtc" />
+              <figcaption>
+                <strong>{{ rp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                @if (rp.widthPx && rp.heightPx) {
+                  <span> · {{ rp.widthPx }} × {{ rp.heightPx }} px</span>
+                }
+                @if (rp.notes) {
+                  <p>{{ rp.notes }}</p>
+                }
+              </figcaption>
+            </figure>
+          }
+        </div>
+      </div>
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end">
+      <button mat-flat-button color="primary" type="button" mat-dialog-close>Schließen</button>
+    </mat-dialog-actions>
+  `,
+  styles: [`
+    .ps-compare-content {
+      min-width: min(860px, 92vw);
+    }
+
+    .ps-compare-intro {
+      margin: 0 0 0.75rem;
+      font-size: 0.9rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+
+    .ps-full-width {
+      width: 100%;
+    }
+
+    .ps-compare-figure {
+      margin: 0;
+      border: 1px solid var(--ps-border);
+      border-radius: var(--ps-radius-sm);
+      overflow: hidden;
+      background: var(--ps-surface-subtle);
+
+      img {
+        display: block;
+        width: 100%;
+        max-height: 440px;
+        object-fit: contain;
+        background: #00000012;
+      }
+
+      figcaption {
+        padding: 0.65rem 0.8rem;
+        font-size: 0.85rem;
+
+        p {
+          margin: 0.3rem 0 0;
+          color: var(--ps-text-muted);
+        }
+      }
+    }
+  `]
+})
+export class PhotoCompareDialogComponent {
+  readonly data = inject<PhotoCompareDialogData>(MAT_DIALOG_DATA);
+
+  // Default: oldest on left ("Vorher"), newest on right ("Nachher")
+  readonly leftPhotoId = signal<string>(
+    this.data.photos[this.data.photos.length - 1]?.id ?? ''
+  );
+  readonly rightPhotoId = signal<string>(
+    this.data.photos[0]?.id ?? ''
+  );
+
+  readonly leftPhoto = computed(() =>
+    this.data.photos.find((p) => p.id === this.leftPhotoId()) ?? null
+  );
+  readonly rightPhoto = computed(() =>
+    this.data.photos.find((p) => p.id === this.rightPhotoId()) ?? null
+  );
+}

@@ -559,6 +559,77 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.ToTable("Containers", (string)null);
                 });
 
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CapturedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CareEventId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("HeightPx")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Sha256Hex")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ThumbnailKey")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ThumbnailSizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UploadedAtUtc")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("WidthPx")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CareEventId");
+
+                    b.HasIndex("PlantId", "CapturedAtUtc");
+
+                    b.ToTable("PlantPhotos", (string)null);
+                });
+
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantProfileOverride", b =>
                 {
                     b.Property<Guid>("Id")
@@ -913,6 +984,24 @@ namespace PersephonesSentinel.Infrastructure.Persistence.Migrations
                     b.Navigation("Container");
 
                     b.Navigation("SpeciesProfile");
+                });
+
+            modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantPhoto", b =>
+                {
+                    b.HasOne("PersephonesSentinel.Domain.Entities.CareEvent", "CareEvent")
+                        .WithMany()
+                        .HasForeignKey("CareEventId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("PersephonesSentinel.Domain.Entities.Plant", "Plant")
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CareEvent");
+
+                    b.Navigation("Plant");
                 });
 
             modelBuilder.Entity("PersephonesSentinel.Domain.Entities.PlantProfileOverride", b =>

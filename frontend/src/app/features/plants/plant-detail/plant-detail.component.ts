@@ -10,7 +10,9 @@ import {
   CareEvent,
   CareTarget,
   PlantDetail,
+  PlantPhoto,
   formatActionLabel,
+  formatBytes,
   formatCareEventTypeLabel,
   formatCareTargetLabel,
   formatGrowthPhaseLabel,
@@ -26,6 +28,11 @@ import {
   CareEventDialogResult
 } from '../care-event-dialog/care-event-dialog.component';
 import { ManualCheckDialogComponent } from '../manual-check-dialog/manual-check-dialog.component';
+import { PhotoCompareDialogComponent } from '../photo-compare-dialog/photo-compare-dialog.component';
+import {
+  PhotoUploadDialogComponent,
+  PhotoUploadDialogResult
+} from '../photo-upload-dialog/photo-upload-dialog.component';
 import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog.component';
 import { ProfileOverrideDialogComponent } from '../profile-override-dialog/profile-override-dialog.component';
 import { WateringDialogComponent } from '../watering-dialog/watering-dialog.component';
@@ -438,6 +445,56 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           }
         </section>
 
+        <section class="ps-card ps-detail-section ps-photo-gallery-section">
+          <div class="ps-section-head">
+            <h2>Fotogalerie ({{ photos().length }})</h2>
+            <div class="ps-section-head__actions">
+              <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p)">
+                <mat-icon>add_a_photo</mat-icon>
+                Foto hochladen
+              </button>
+              @if (photos().length >= 2) {
+                <button mat-stroked-button type="button" [disabled]="busy()" (click)="openPhotoCompareDialog(p)">
+                  <mat-icon>compare</mat-icon>
+                  Vorher-Nachher
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (photos().length === 0) {
+            <p class="ps-empty-history">
+              Noch keine Fotos gespeichert. Lade das erste Foto hoch, um Wachstum und Pflegezustand chronologisch zu dokumentieren.
+            </p>
+          } @else {
+            <div class="ps-photo-grid">
+              @for (photo of photos(); track photo.id) {
+                <figure class="ps-photo-card">
+                  <a [href]="photo.originalUrl" target="_blank" rel="noopener noreferrer" class="ps-photo-card__link">
+                    <img
+                      [src]="photo.thumbnailUrl"
+                      [alt]="'Foto von ' + p.primaryLabel + ' vom ' + photo.capturedAtUtc"
+                      loading="lazy" />
+                  </a>
+                  <figcaption class="ps-photo-card__caption">
+                    <div class="ps-photo-card__meta">
+                      <strong>{{ photo.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                      <span>{{ formatBytes(photo.fileSizeBytes) }}</span>
+                    </div>
+                    @if (photo.notes) {
+                      <p class="ps-photo-card__notes">{{ photo.notes }}</p>
+                    }
+                    <div class="ps-photo-card__actions">
+                      <a mat-button [href]="photo.originalUrl" target="_blank" rel="noopener noreferrer">Original</a>
+                      <button mat-button type="button" [disabled]="busy()" (click)="deletePhoto(photo)">Löschen</button>
+                    </div>
+                  </figcaption>
+                </figure>
+              }
+            </div>
+          }
+        </section>
+
         <section class="ps-card ps-detail-section">
           <h2>Standorthistorie ({{ p.locationHistory.length }})</h2>
 
@@ -651,6 +708,91 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
       font-size: 0.85rem;
       color: var(--ps-text-muted);
     }
+
+    .ps-photo-gallery-section {
+      grid-column: 1 / -1;
+    }
+
+    .ps-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+
+      h2 {
+        margin: 0;
+      }
+    }
+
+    .ps-section-head__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .ps-photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .ps-photo-card {
+      margin: 0;
+      border: 1px solid var(--ps-border);
+      border-radius: var(--ps-radius-sm);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: var(--ps-surface-subtle);
+    }
+
+    .ps-photo-card__link {
+      display: block;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      background: #00000010;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+    }
+
+    .ps-photo-card__caption {
+      padding: 0.6rem 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      flex: 1;
+    }
+
+    .ps-photo-card__meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+
+      span {
+        color: var(--ps-text-muted);
+      }
+    }
+
+    .ps-photo-card__notes {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-photo-card__actions {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.25rem;
+    }
   `]
 })
 export class PlantDetailComponent implements OnInit {
@@ -660,6 +802,7 @@ export class PlantDetailComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly plant = signal<PlantDetail | null>(null);
+  readonly photos = signal<PlantPhoto[]>([]);
   readonly loading = signal<boolean>(true);
   readonly busy = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -669,6 +812,7 @@ export class PlantDetailComponent implements OnInit {
   readonly formatAction = formatActionLabel;
   readonly formatCareEventType = formatCareEventTypeLabel;
   readonly formatCareTarget = formatCareTargetLabel;
+  readonly formatBytes = formatBytes;
   readonly formatSensorSuitability = formatSensorSuitabilityLabel;
   readonly formatSensorFreshness = formatSensorFreshnessLabel;
   readonly formatMoisturePreference = formatMoisturePreferenceLabel;
@@ -695,10 +839,92 @@ export class PlantDetailComponent implements OnInit {
       next: (plant) => {
         this.plant.set(plant);
         this.loading.set(false);
+        this.loadPhotos();
       },
       error: () => {
         this.errorMessage.set('Pflanze konnte nicht geladen werden.');
         this.loading.set(false);
+      }
+    });
+  }
+
+  loadPhotos(): void {
+    if (!this.plantId) {
+      return;
+    }
+
+    this.api.listPlantPhotos(this.plantId).subscribe({
+      next: (list) => this.photos.set(list),
+      error: () => {
+        // Non-blocking
+      }
+    });
+  }
+
+  openPhotoUploadDialog(plant: PlantDetail): void {
+    if (this.busy()) {
+      return;
+    }
+
+    const ref = this.dialog.open(PhotoUploadDialogComponent, {
+      data: {
+        plantLabel: plant.primaryLabel,
+        careEvents: plant.careEvents.filter((e) => !e.isCancelled)
+      }
+    });
+
+    ref.afterClosed().subscribe((result: PhotoUploadDialogResult | undefined) => {
+      if (!result) {
+        return;
+      }
+
+      this.busy.set(true);
+      this.api
+        .uploadPlantPhoto(plant.id, result.file, result.capturedAtUtc, result.careEventId, result.notes)
+        .subscribe({
+          next: () => {
+            this.busy.set(false);
+            this.snackBar.open('Foto erfolgreich hochgeladen.', 'OK', { duration: 3000 });
+            this.loadPhotos();
+          },
+          error: (err) => {
+            this.busy.set(false);
+            const detail = err?.error?.detail ?? 'Foto konnte nicht hochgeladen werden.';
+            this.snackBar.open(detail, 'OK', { duration: 4500 });
+          }
+        });
+    });
+  }
+
+  openPhotoCompareDialog(plant: PlantDetail): void {
+    if (this.photos().length < 2) {
+      return;
+    }
+
+    this.dialog.open(PhotoCompareDialogComponent, {
+      width: 'min(920px, 95vw)',
+      data: {
+        plantLabel: plant.primaryLabel,
+        photos: this.photos()
+      }
+    });
+  }
+
+  deletePhoto(photo: PlantPhoto): void {
+    if (this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.api.deletePlantPhoto(photo.id).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.snackBar.open('Foto gelöscht.', 'OK', { duration: 3000 });
+        this.loadPhotos();
+      },
+      error: () => {
+        this.busy.set(false);
+        this.snackBar.open('Foto konnte nicht gelöscht werden.', 'OK', { duration: 4000 });
       }
     });
   }

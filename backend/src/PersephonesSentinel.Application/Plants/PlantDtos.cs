@@ -162,7 +162,9 @@ public sealed record PlantSummaryDto(
     PlantCareAssessmentDto Assessment,
     bool HasMossPole = false,
     SubstrateType MossPoleSubstrateType = SubstrateType.SphagnumMoss,
-    int? MossPoleCheckIntervalDays = null);
+    int? MossPoleCheckIntervalDays = null,
+    Guid? PrimaryPhotoId = null,
+    string? PrimaryPhotoThumbnailUrl = null);
 
 public sealed record PlantDetailDto(
     Guid Id,
@@ -193,4 +195,6 @@ public sealed record PlantDetailDto(
     SensorSummaryDto? ActiveSensor,
     bool HasMossPole = false,
     SubstrateType MossPoleSubstrateType = SubstrateType.SphagnumMoss,
-    int? MossPoleCheckIntervalDays = null);
+    int? MossPoleCheckIntervalDays = null,
+    Guid? PrimaryPhotoId = null,
+    string? PrimaryPhotoThumbnailUrl = null);

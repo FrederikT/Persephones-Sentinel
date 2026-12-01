@@ -8,10 +8,12 @@ using PersephonesSentinel.Application.Containers;
 using PersephonesSentinel.Application.Fertilizers;
 using PersephonesSentinel.Application.ManualChecks;
 using PersephonesSentinel.Application.Notifications;
+using PersephonesSentinel.Application.Photos;
 using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Application.Sensors;
 using PersephonesSentinel.Application.Species;
 using PersephonesSentinel.Application.Tasks;
+using PersephonesSentinel.Infrastructure.Media;
 using PersephonesSentinel.Infrastructure.Notifications;
 using PersephonesSentinel.Infrastructure.Persistence;
 using PersephonesSentinel.Infrastructure.Time;
@@ -42,6 +44,19 @@ public static class DependencyInjection
             RetentionDays = int.TryParse(sensorSection["RetentionDays"], out var retentionDays) ? retentionDays : 365
         };
         services.AddSingleton(sensorOptions);
+
+        var mediaSection = configuration.GetSection(PhotoMediaOptions.SectionName);
+        var mediaOptions = new PhotoMediaOptions
+        {
+            StorageRoot = string.IsNullOrWhiteSpace(mediaSection["StorageRoot"])
+                ? "data/photos"
+                : mediaSection["StorageRoot"]!,
+            MaxUploadSizeMb = int.TryParse(mediaSection["MaxUploadSizeMb"], out var maxUploadMb)
+                ? maxUploadMb
+                : PhotoMediaOptions.DefaultMaxUploadSizeMb
+        };
+        services.AddSingleton(mediaOptions);
+        services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<ISpeciesProfileRepository, SpeciesProfileRepository>();
@@ -52,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<ISensorRepository, SensorRepository>();
         services.AddScoped<ICareTaskSnoozeRepository, CareTaskSnoozeRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddScoped<INotificationChannel, WebhookNotificationChannel>();
         services.AddScoped<PlantService>();
         services.AddScoped<SpeciesProfileService>();
@@ -62,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<SensorService>();
         services.AddScoped<CareTaskService>();
         services.AddScoped<NotificationService>();
+        services.AddScoped<PhotoService>();
 
         return services;
     }

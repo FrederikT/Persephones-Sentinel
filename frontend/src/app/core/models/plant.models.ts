@@ -516,6 +516,61 @@ export interface PlantSummary {
   hasMossPole: boolean;
   mossPoleSubstrateType: SubstrateType;
   mossPoleCheckIntervalDays: number | null;
+  primaryPhotoId: string | null;
+  primaryPhotoThumbnailUrl: string | null;
+}
+
+export interface PlantPhoto {
+  id: string;
+  plantId: string;
+  careEventId: string | null;
+  originalFileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  thumbnailSizeBytes: number;
+  widthPx: number | null;
+  heightPx: number | null;
+  capturedAtUtc: string;
+  uploadedAtUtc: string;
+  notes: string | null;
+  originalUrl: string;
+  thumbnailUrl: string;
+}
+
+export interface UpdatePlantPhotoRequest {
+  capturedAtUtc: string | null;
+  careEventId: string | null;
+  notes: string | null;
+}
+
+export interface PlantPhotoStorageBreakdown {
+  plantId: string;
+  plantLabel: string;
+  photoCount: number;
+  originalBytes: number;
+  thumbnailBytes: number;
+}
+
+export interface PhotoStorageSummary {
+  totalPhotoCount: number;
+  totalOriginalBytes: number;
+  totalThumbnailBytes: number;
+  totalBytes: number;
+  maxUploadSizeMb: number;
+  byPlant: PlantPhotoStorageBreakdown[];
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    return '0 B';
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export interface PlantDetail extends PlantSummary {

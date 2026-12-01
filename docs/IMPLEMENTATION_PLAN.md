@@ -132,7 +132,7 @@ PersephonesSentinel/
   - `PS-UI-002` (inkl. Foto)
   - Geschäftsregeln: `PS-RU-016`
 - **Verknüpfte Qualitätsszenarien:** `QS-08`
-- **Status:** Offen
+- **Status:** Umgesetzt (`PlantPhoto`-Entität & Migration `AddMilestone6PlantPhotos`, `LocalPhotoStorage` mit Magic-Bytes-Prüfung, EXIF-Orientierung, unverändertem Originalerhalt & `SkiaSharp`-WebP-Thumbnails, `PhotosController` inkl. Speicherübersicht `/api/v1/photos/storage-summary`, Primärfoto-Vorschau in der Pflanzenübersicht, chronologische Galerie & manueller Zwei-Bilder-Vergleich in der Detailansicht; `PS-IM-009` KI-Analyse bewusst ausgeschlossen)
 
 ---
 

@@ -129,6 +129,11 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       <div class="ps-plant-grid">
         @for (plant of plants(); track plant.id) {
           <article class="ps-plant-card ps-card" [class.ps-plant-card--archived]="plant.isArchived">
+            @if (plant.primaryPhotoThumbnailUrl; as thumbUrl) {
+              <a [routerLink]="['/plants', plant.id]" class="ps-plant-card__thumb">
+                <img [src]="thumbUrl" [alt]="'Aktuelles Foto von ' + plant.primaryLabel" loading="lazy" />
+              </a>
+            }
             <div class="ps-plant-card__head">
               <div class="ps-plant-card__title-wrap">
                 @if (!plant.isArchived) {
@@ -306,6 +311,22 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
 
       &--archived {
         opacity: 0.78;
+      }
+    }
+
+    .ps-plant-card__thumb {
+      display: block;
+      margin: -1.1rem -1.1rem 0.15rem;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border-bottom: 1px solid var(--ps-border);
+      background: var(--ps-surface-subtle);
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
     }
 
