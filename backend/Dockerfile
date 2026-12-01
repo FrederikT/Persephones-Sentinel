@@ -1,4 +1,5 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH=amd64
 WORKDIR /src
 
 COPY backend/PersephonesSentinel.sln backend/
@@ -7,11 +8,15 @@ COPY backend/src/PersephonesSentinel.Application/PersephonesSentinel.Application
 COPY backend/src/PersephonesSentinel.Infrastructure/PersephonesSentinel.Infrastructure.csproj backend/src/PersephonesSentinel.Infrastructure/
 COPY backend/src/PersephonesSentinel.Api/PersephonesSentinel.Api.csproj backend/src/PersephonesSentinel.Api/
 
-RUN dotnet restore backend/src/PersephonesSentinel.Api/PersephonesSentinel.Api.csproj
+RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") \
+    && dotnet restore backend/src/PersephonesSentinel.Api/PersephonesSentinel.Api.csproj -r "$RID"
 
 COPY backend/src/ backend/src/
-RUN dotnet publish backend/src/PersephonesSentinel.Api/PersephonesSentinel.Api.csproj \
+RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") \
+    && dotnet publish backend/src/PersephonesSentinel.Api/PersephonesSentinel.Api.csproj \
     -c Release \
+    -r "$RID" \
+    --no-self-contained \
     -o /app/publish \
     --no-restore
 

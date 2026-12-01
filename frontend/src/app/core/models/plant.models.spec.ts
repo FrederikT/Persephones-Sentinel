@@ -63,8 +63,13 @@ describe('plant.models formatting helpers', () => {
     expect(formatCareTargetLabel('MossPole')).toBe('Moosstab');
   });
 
-  it('formats photo file sizes cleanly', () => {
+  it('formats photo file sizes cleanly including edge cases', () => {
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes(-5)).toBe('0 B');
+    expect(formatBytes(Number.NaN)).toBe('0 B');
     expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1023)).toBe('1023 B');
+    expect(formatBytes(1024)).toBe('1.0 KB');
     expect(formatBytes(2048)).toBe('2.0 KB');
     expect(formatBytes(2 * 1024 * 1024)).toBe('2.00 MB');
   });

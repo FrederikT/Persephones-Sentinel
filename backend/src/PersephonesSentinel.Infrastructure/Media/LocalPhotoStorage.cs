@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using PersephonesSentinel.Application.Abstractions;
 using PersephonesSentinel.Domain.Exceptions;
 using SkiaSharp;
@@ -7,21 +8,24 @@ namespace PersephonesSentinel.Infrastructure.Media;
 
 /// <summary>
 /// Local persistent file storage for plant photos (ADR 0004, PS-IM-001..008).
-/// Validates magic bytes, enforces configured upload size & pixel limits,
-/// stores originals unmodified, and generates WebP thumbnails.
+/// Validates magic bytes &amp; codec format, enforces configured upload size &amp; pixel limits,
+/// stores originals unmodified, and generates EXIF-oriented WebP thumbnails using scaled decoding.
 /// </summary>
 public sealed class LocalPhotoStorage : IPhotoStorage
 {
     private const int ThumbnailMaxSidePx = 480;
     private const int ThumbnailWebpQuality = 82;
-    private const int MaxImageDimensionPx = 16000;
-    private const long MaxImagePixels = 100_000_000L; // 100 MP decompression-bomb guard
+    private const int MaxImageDimensionPx = 12000;
+    private const long MaxImagePixels = 36_000_000L; // 36 MP decompression-bomb guard
+    private static readonly SemaphoreSlim DecodeConcurrencyGate = new(2, 2);
 
     private readonly string _rootFullPath;
     private readonly string _rootWithSep;
+    private readonly ILogger<LocalPhotoStorage> _logger;
 
-    public LocalPhotoStorage(PhotoMediaOptions options)
+    public LocalPhotoStorage(PhotoMediaOptions options, ILogger<LocalPhotoStorage> logger)
     {
+        _logger = logger;
         var configuredRoot = string.IsNullOrWhiteSpace(options.StorageRoot)
             ? "data/photos"
             : options.StorageRoot.Trim();
@@ -45,17 +49,18 @@ public sealed class LocalPhotoStorage : IPhotoStorage
             throw new DomainValidationException("Die hochgeladene Fotodatei ist leer.");
         }
 
-        var (contentType, extension) = DetectFormatByMagicBytes(bytes);
+        var (contentType, extension, expectedCodecFormat) = DetectFormatByMagicBytes(bytes);
 
-        // Decode with SkiaSharp to ensure the payload is a genuinely valid image and generate thumbnail.
         int widthPx;
         int heightPx;
         byte[] thumbnailBytes;
+
+        await DecodeConcurrencyGate.WaitAsync(cancellationToken);
         try
         {
             using var skData = SKData.CreateCopy(bytes);
             using var codec = SKCodec.Create(skData);
-            if (codec is null)
+            if (codec is null || codec.EncodedFormat != expectedCodecFormat)
             {
                 throw new DomainValidationException(
                     "Die hochgeladene Datei konnte nicht als gültiges JPEG-, PNG- oder WebP-Bild gelesen werden.");
@@ -70,17 +75,42 @@ public sealed class LocalPhotoStorage : IPhotoStorage
                     "Die Bildabmessungen überschreiten die zulässigen Sicherheitsgrenzen.");
             }
 
-            using var decoded = SKBitmap.Decode(codec);
+            var origin = codec.EncodedOrigin;
+            var swapDimensions = origin is
+                SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+
+            widthPx = swapDimensions ? info.Height : info.Width;
+            heightPx = swapDimensions ? info.Width : info.Height;
+
+            // Decode directly at scaled thumbnail dimensions when possible to avoid allocating full-res bitmaps.
+            var maxSide = Math.Max(info.Width, info.Height);
+            var decodeInfo = info;
+            if (maxSide > ThumbnailMaxSidePx)
+            {
+                var desiredScale = (float)ThumbnailMaxSidePx / maxSide;
+                var scaledSize = codec.GetScaledDimensions(desiredScale);
+                if (scaledSize.Width > 0 && scaledSize.Height > 0)
+                {
+                    decodeInfo = new SKImageInfo(scaledSize.Width, scaledSize.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+                }
+            }
+
+            using var decoded = SKBitmap.Decode(codec, decodeInfo);
             if (decoded is null)
             {
                 throw new DomainValidationException(
                     "Die hochgeladene Datei konnte nicht als gültiges Bild dekodiert werden.");
             }
 
-            using var oriented = ApplyExifOrientation(decoded, codec.EncodedOrigin);
-            widthPx = oriented.Width;
-            heightPx = oriented.Height;
-            thumbnailBytes = EncodeWebpThumbnail(oriented);
+            if (origin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default)
+            {
+                thumbnailBytes = EncodeWebpThumbnail(decoded);
+            }
+            else
+            {
+                using var oriented = ApplyExifOrientation(decoded, origin);
+                thumbnailBytes = EncodeWebpThumbnail(oriented);
+            }
         }
         catch (DomainValidationException)
         {
@@ -90,6 +120,10 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         {
             throw new DomainValidationException(
                 "Die hochgeladene Bilddatei ist beschädigt oder hat ein nicht unterstütztes Format.");
+        }
+        finally
+        {
+            DecodeConcurrencyGate.Release();
         }
 
         var sha256Hex = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -133,18 +167,7 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         CancellationToken cancellationToken)
     {
         var fullPath = ResolveSafePath(storageKey);
-        if (!File.Exists(fullPath))
-        {
-            return Task.FromResult<PhotoFileStreamResult?>(null);
-        }
-
-        var fileInfo = new FileInfo(fullPath);
-        Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-        return Task.FromResult<PhotoFileStreamResult?>(new PhotoFileStreamResult(
-            stream,
-            contentType,
-            originalFileName,
-            fileInfo.Length));
+        return Task.FromResult(TryOpenReadStream(fullPath, contentType, originalFileName));
     }
 
     public Task<PhotoFileStreamResult?> OpenThumbnailAsync(
@@ -153,19 +176,9 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         CancellationToken cancellationToken)
     {
         var fullPath = ResolveSafePath(thumbnailKey);
-        if (!File.Exists(fullPath))
-        {
-            return Task.FromResult<PhotoFileStreamResult?>(null);
-        }
-
-        var fileInfo = new FileInfo(fullPath);
-        var thumbName = Path.ChangeExtension(Path.GetFileName(originalFileName), ".webp");
-        Stream stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, useAsync: true);
-        return Task.FromResult<PhotoFileStreamResult?>(new PhotoFileStreamResult(
-            stream,
-            "image/webp",
-            thumbName,
-            fileInfo.Length));
+        var safeBase = Path.GetFileName((originalFileName ?? string.Empty).Replace('\\', '/'));
+        var thumbName = Path.ChangeExtension(string.IsNullOrWhiteSpace(safeBase) ? "photo" : safeBase, ".webp");
+        return Task.FromResult(TryOpenReadStream(fullPath, "image/webp", thumbName));
     }
 
     public Task DeleteFilesAsync(
@@ -176,6 +189,25 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         TryDeleteFile(ResolveSafePath(storageKey));
         TryDeleteFile(ResolveSafePath(thumbnailKey));
         return Task.CompletedTask;
+    }
+
+    private static PhotoFileStreamResult? TryOpenReadStream(string fullPath, string contentType, string downloadFileName)
+    {
+        try
+        {
+            var stream = new FileStream(
+                fullPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                64 * 1024,
+                useAsync: true);
+            return new PhotoFileStreamResult(stream, contentType, downloadFileName, stream.Length);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     private string ResolveSafePath(string relativeKey)
@@ -228,12 +260,12 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         return ms.ToArray();
     }
 
-    private static (string ContentType, string Extension) DetectFormatByMagicBytes(byte[] bytes)
+    private static (string ContentType, string Extension, SKEncodedImageFormat Format) DetectFormatByMagicBytes(byte[] bytes)
     {
         // JPEG: FF D8 FF
         if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
         {
-            return ("image/jpeg", "jpg");
+            return ("image/jpeg", "jpg", SKEncodedImageFormat.Jpeg);
         }
 
         // PNG: 89 50 4E 47 0D 0A 1A 0A
@@ -241,7 +273,7 @@ public sealed class LocalPhotoStorage : IPhotoStorage
             && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
             && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A)
         {
-            return ("image/png", "png");
+            return ("image/png", "png", SKEncodedImageFormat.Png);
         }
 
         // WebP: RIFF....WEBP
@@ -249,7 +281,7 @@ public sealed class LocalPhotoStorage : IPhotoStorage
             && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46
             && bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50)
         {
-            return ("image/webp", "webp");
+            return ("image/webp", "webp", SKEncodedImageFormat.Webp);
         }
 
         throw new DomainValidationException(
@@ -258,11 +290,6 @@ public sealed class LocalPhotoStorage : IPhotoStorage
 
     private static SKBitmap ApplyExifOrientation(SKBitmap source, SKEncodedOrigin origin)
     {
-        if (origin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default)
-        {
-            return source.Copy();
-        }
-
         var swapDimensions = origin is
             SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
 
@@ -313,8 +340,10 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         var maxSide = Math.Max(source.Width, source.Height);
         if (maxSide <= ThumbnailMaxSidePx)
         {
-            using var directImage = SKImage.FromBitmap(source);
-            using var directData = directImage.Encode(SKEncodedImageFormat.Webp, ThumbnailWebpQuality);
+            using var directImage = SKImage.FromBitmap(source)
+                ?? throw new DomainValidationException("Vorschaubild konnte nicht erstellt werden.");
+            using var directData = directImage.Encode(SKEncodedImageFormat.Webp, ThumbnailWebpQuality)
+                ?? throw new DomainValidationException("Vorschaubild konnte nicht als WebP kodiert werden.");
             return directData.ToArray();
         }
 
@@ -323,12 +352,14 @@ public sealed class LocalPhotoStorage : IPhotoStorage
         var targetH = Math.Max(1, (int)Math.Round(source.Height * scale));
 
         using var resized = source.Resize(new SKImageInfo(targetW, targetH), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
-        using var image = SKImage.FromBitmap(resized ?? source);
-        using var encoded = image.Encode(SKEncodedImageFormat.Webp, ThumbnailWebpQuality);
+        using var image = SKImage.FromBitmap(resized ?? source)
+            ?? throw new DomainValidationException("Vorschaubild konnte nicht erstellt werden.");
+        using var encoded = image.Encode(SKEncodedImageFormat.Webp, ThumbnailWebpQuality)
+            ?? throw new DomainValidationException("Vorschaubild konnte nicht als WebP kodiert werden.");
         return encoded.ToArray();
     }
 
-    private static void TryDeleteFile(string path)
+    private void TryDeleteFile(string path)
     {
         try
         {
@@ -337,9 +368,9 @@ public sealed class LocalPhotoStorage : IPhotoStorage
                 File.Delete(path);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Best-effort file cleanup.
+            _logger.LogWarning(ex, "Could not delete media file at {MediaFileName}", Path.GetFileName(path));
         }
     }
 }

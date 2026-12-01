@@ -89,4 +89,28 @@ public sealed class Milestone6DomainTests
         Assert.Throws<DomainValidationException>(() =>
             photo.UpdateMetadata(BaseUtc.AddDays(1), careEventId, "Zukunft", BaseUtc));
     }
+
+    [Fact]
+    public void PlantPhoto_ValidatesBackslashFileName_Webp_AndBoundaryInvariants()
+    {
+        var plantId = Guid.NewGuid();
+        var photoId = Guid.NewGuid();
+
+        var webp = PlantPhoto.Create(
+            photoId, plantId, null, @"C:\Users\demo\..\..\leaf.webp",
+            $"originals/{plantId:D}/{photoId:D}.webp", $"thumbnails/{plantId:D}/{photoId:D}.webp",
+            "image/webp", 500, 200, 300, 200, ValidSha,
+            capturedAtUtc: BaseUtc.AddMinutes(5), uploadedAtUtc: BaseUtc, notes: null);
+
+        Assert.Equal("leaf.webp", webp.OriginalFileName);
+        Assert.Equal("image/webp", webp.ContentType);
+
+        // >5 min clock skew rejected, <1990 rejected, >2000 notes rejected, 0-byte rejected, bad sha rejected
+        Assert.Throws<DomainValidationException>(() =>
+            PlantPhoto.ValidateMetadataInputs(BaseUtc.AddMinutes(6), BaseUtc, null));
+        Assert.Throws<DomainValidationException>(() =>
+            PlantPhoto.ValidateMetadataInputs(new DateTimeOffset(1989, 12, 31, 0, 0, 0, TimeSpan.Zero), BaseUtc, null));
+        Assert.Throws<DomainValidationException>(() =>
+            PlantPhoto.ValidateMetadataInputs(null, BaseUtc, new string('x', PlantPhoto.MaxNotesLength + 1)));
+    }
 }

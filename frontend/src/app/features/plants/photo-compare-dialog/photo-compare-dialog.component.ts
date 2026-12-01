@@ -48,10 +48,13 @@ export interface PhotoCompareDialogData {
             <figure class="ps-compare-figure">
               <img [src]="lp.originalUrl" [alt]="'Vorher-Foto vom ' + lp.capturedAtUtc" />
               <figcaption>
-                <strong>{{ lp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
-                @if (lp.widthPx && lp.heightPx) {
-                  <span> · {{ lp.widthPx }} × {{ lp.heightPx }} px</span>
-                }
+                <strong>Aufnahme: {{ lp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                <div class="ps-compare-meta">
+                  Upload: {{ lp.uploadedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                  @if (lp.widthPx && lp.heightPx) {
+                    · {{ lp.widthPx }} × {{ lp.heightPx }} px
+                  }
+                </div>
                 @if (lp.notes) {
                   <p>{{ lp.notes }}</p>
                 }
@@ -76,10 +79,13 @@ export interface PhotoCompareDialogData {
             <figure class="ps-compare-figure">
               <img [src]="rp.originalUrl" [alt]="'Nachher-Foto vom ' + rp.capturedAtUtc" />
               <figcaption>
-                <strong>{{ rp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
-                @if (rp.widthPx && rp.heightPx) {
-                  <span> · {{ rp.widthPx }} × {{ rp.heightPx }} px</span>
-                }
+                <strong>Aufnahme: {{ rp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                <div class="ps-compare-meta">
+                  Upload: {{ rp.uploadedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                  @if (rp.widthPx && rp.heightPx) {
+                    · {{ rp.widthPx }} × {{ rp.heightPx }} px
+                  }
+                </div>
                 @if (rp.notes) {
                   <p>{{ rp.notes }}</p>
                 }
@@ -96,7 +102,8 @@ export interface PhotoCompareDialogData {
   `,
   styles: [`
     .ps-compare-content {
-      min-width: min(860px, 92vw);
+      width: 100%;
+      min-width: 0;
     }
 
     .ps-compare-intro {
@@ -107,8 +114,14 @@ export interface PhotoCompareDialogData {
 
     .ps-compare-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
       gap: 1rem;
+    }
+
+    .ps-compare-meta {
+      margin-top: 0.15rem;
+      font-size: 0.78rem;
+      color: var(--ps-text-muted);
     }
 
     .ps-full-width {

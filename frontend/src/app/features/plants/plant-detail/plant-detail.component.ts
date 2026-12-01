@@ -9,6 +9,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   CareEvent,
   CareTarget,
+  PhotoStorageSummary,
   PlantDetail,
   PlantPhoto,
   formatActionLabel,
@@ -447,7 +448,14 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
         <section class="ps-card ps-detail-section ps-photo-gallery-section">
           <div class="ps-section-head">
-            <h2>Fotogalerie ({{ photos().length }})</h2>
+            <div>
+              <h2>Fotogalerie ({{ photos().length }})</h2>
+              @if (photoStorageSummary(); as storage) {
+                <p class="ps-photo-storage-hint">
+                  Gesamter Fotospeicher: {{ formatBytes(storage.totalBytes) }} ({{ storage.totalPhotoCount }} Fotos, Limit {{ storage.maxUploadSizeMb }} MB/Foto)
+                </p>
+              }
+            </div>
             <div class="ps-section-head__actions">
               <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p)">
                 <mat-icon>add_a_photo</mat-icon>
@@ -462,7 +470,14 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             </div>
           </div>
 
-          @if (photos().length === 0) {
+          @if (photosError()) {
+            <div class="ps-error-banner" role="alert">
+              <span>{{ photosError() }}</span>
+              <button mat-stroked-button type="button" (click)="loadPhotos()">Erneut laden</button>
+            </div>
+          } @else if (photosLoading()) {
+            <p class="ps-empty-history">Fotos werden geladen…</p>
+          } @else if (photos().length === 0) {
             <p class="ps-empty-history">
               Noch keine Fotos gespeichert. Lade das erste Foto hoch, um Wachstum und Pflegezustand chronologisch zu dokumentieren.
             </p>
@@ -481,11 +496,18 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                       <strong>{{ photo.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
                       <span>{{ formatBytes(photo.fileSizeBytes) }}</span>
                     </div>
+                    <span class="ps-photo-card__upload-date">
+                      Upload: {{ photo.uploadedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                    </span>
+                    @if (findLinkedCareEventLabel(p, photo.careEventId); as careLabel) {
+                      <span class="ps-inline-tag">{{ careLabel }}</span>
+                    }
                     @if (photo.notes) {
                       <p class="ps-photo-card__notes">{{ photo.notes }}</p>
                     }
                     <div class="ps-photo-card__actions">
                       <a mat-button [href]="photo.originalUrl" target="_blank" rel="noopener noreferrer">Original</a>
+                      <button mat-button type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p, photo)">Bearbeiten</button>
                       <button mat-button type="button" [disabled]="busy()" (click)="deletePhoto(photo)">Löschen</button>
                     </div>
                   </figcaption>
@@ -790,8 +812,20 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
     .ps-photo-card__actions {
       margin-top: auto;
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       gap: 0.25rem;
+    }
+
+    .ps-photo-storage-hint {
+      margin: 0.2rem 0 0;
+      font-size: 0.8rem;
+      color: var(--ps-text-muted);
+    }
+
+    .ps-photo-card__upload-date {
+      font-size: 0.76rem;
+      color: var(--ps-text-muted);
     }
   `]
 })
@@ -803,6 +837,9 @@ export class PlantDetailComponent implements OnInit {
 
   readonly plant = signal<PlantDetail | null>(null);
   readonly photos = signal<PlantPhoto[]>([]);
+  readonly photosLoading = signal<boolean>(false);
+  readonly photosError = signal<string | null>(null);
+  readonly photoStorageSummary = signal<PhotoStorageSummary | null>(null);
   readonly loading = signal<boolean>(true);
   readonly busy = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
@@ -853,23 +890,50 @@ export class PlantDetailComponent implements OnInit {
       return;
     }
 
+    this.photosLoading.set(true);
+    this.photosError.set(null);
     this.api.listPlantPhotos(this.plantId).subscribe({
-      next: (list) => this.photos.set(list),
+      next: (list) => {
+        this.photos.set(list);
+        this.photosLoading.set(false);
+      },
       error: () => {
-        // Non-blocking
+        this.photosError.set('Fotogalerie konnte nicht geladen werden.');
+        this.photosLoading.set(false);
+      }
+    });
+
+    this.api.getPhotoStorageSummary().subscribe({
+      next: (summary) => this.photoStorageSummary.set(summary),
+      error: () => {
+        // Non-blocking storage summary
       }
     });
   }
 
-  openPhotoUploadDialog(plant: PlantDetail): void {
+  findLinkedCareEventLabel(plant: PlantDetail, careEventId: string | null): string | null {
+    if (!careEventId) {
+      return null;
+    }
+    const ev = plant.careEvents.find((e) => e.id === careEventId);
+    if (!ev) {
+      return null;
+    }
+    return this.formatCareEventType(ev.eventType, ev.customEventLabel);
+  }
+
+  openPhotoUploadDialog(plant: PlantDetail, existingPhoto?: PlantPhoto): void {
     if (this.busy()) {
       return;
     }
 
     const ref = this.dialog.open(PhotoUploadDialogComponent, {
+      width: 'min(520px, 95vw)',
       data: {
         plantLabel: plant.primaryLabel,
-        careEvents: plant.careEvents.filter((e) => !e.isCancelled)
+        careEvents: plant.careEvents.filter((e) => !e.isCancelled),
+        maxUploadSizeMb: this.photoStorageSummary()?.maxUploadSizeMb ?? 15,
+        existingPhoto
       }
     });
 
@@ -879,6 +943,33 @@ export class PlantDetailComponent implements OnInit {
       }
 
       this.busy.set(true);
+      if (result.mode === 'edit' && result.photoId) {
+        this.api
+          .updatePlantPhoto(result.photoId, {
+            capturedAtUtc: result.capturedAtUtc,
+            careEventId: result.careEventId,
+            notes: result.notes
+          })
+          .subscribe({
+            next: () => {
+              this.busy.set(false);
+              this.snackBar.open('Foto-Metadaten gespeichert.', 'OK', { duration: 3000 });
+              this.loadPhotos();
+            },
+            error: (err) => {
+              this.busy.set(false);
+              const detail = err?.error?.detail ?? 'Metadaten konnten nicht gespeichert werden.';
+              this.snackBar.open(detail, 'OK', { duration: 4500 });
+            }
+          });
+        return;
+      }
+
+      if (!result.file) {
+        this.busy.set(false);
+        return;
+      }
+
       this.api
         .uploadPlantPhoto(plant.id, result.file, result.capturedAtUtc, result.careEventId, result.notes)
         .subscribe({
@@ -912,6 +1003,10 @@ export class PlantDetailComponent implements OnInit {
 
   deletePhoto(photo: PlantPhoto): void {
     if (this.busy()) {
+      return;
+    }
+
+    if (!globalThis.confirm('Foto und Originaldatei dauerhaft löschen?')) {
       return;
     }
 

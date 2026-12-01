@@ -62,6 +62,9 @@ public sealed class PhotoService
         }
 
         var nowUtc = _clock.UtcNow;
+        // Validate metadata before decoding/writing files to disk.
+        PlantPhoto.ValidateMetadataInputs(capturedAtUtc, nowUtc, notes);
+
         var photoId = Guid.NewGuid();
         var maxBytes = _mediaOptions.GetEffectiveMaxUploadSizeBytes();
 

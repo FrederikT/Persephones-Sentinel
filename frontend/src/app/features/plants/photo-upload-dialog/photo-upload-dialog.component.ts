@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, inject, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import {
   CareEvent,
+  PlantPhoto,
   formatBytes,
   formatCareEventTypeLabel
 } from '../../../core/models/plant.models';
@@ -15,13 +17,29 @@ import {
 export interface PhotoUploadDialogData {
   plantLabel: string;
   careEvents: CareEvent[];
+  maxUploadSizeMb?: number;
+  existingPhoto?: PlantPhoto;
 }
 
 export interface PhotoUploadDialogResult {
-  file: File;
+  mode: 'upload' | 'edit';
+  photoId?: string;
+  file?: File;
   capturedAtUtc: string | null;
   careEventId: string | null;
   notes: string | null;
+}
+
+function toLocalDateTimeInput(isoUtc: string | undefined): string {
+  if (!isoUtc) {
+    return '';
+  }
+  const date = new Date(isoUtc);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function notInFutureValidator(control: AbstractControl): ValidationErrors | null {
@@ -46,6 +64,7 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
   selector: 'ps-photo-upload-dialog',
   standalone: true,
   imports: [
+    DatePipe,
     ReactiveFormsModule,
     MatDialogModule,
     MatFormFieldModule,
@@ -55,31 +74,43 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
     MatIconModule
   ],
   template: `
-    <h2 mat-dialog-title>Foto hochladen – {{ data.plantLabel }}</h2>
+    <h2 mat-dialog-title>
+      {{ isEdit ? 'Foto-Metadaten bearbeiten' : 'Foto hochladen' }} – {{ data.plantLabel }}
+    </h2>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="ps-upload-form">
-        <div class="ps-file-picker">
-          <input
-            #fileInput
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            class="ps-visually-hidden"
-            (change)="onFileSelected($event)" />
-          <button mat-stroked-button color="primary" type="button" (click)="fileInput.click()">
-            <mat-icon>add_a_photo</mat-icon>
-            Bilddatei auswählen (JPEG, PNG, WebP)
-          </button>
+        @if (!isEdit) {
+          <div class="ps-file-picker">
+            <input
+              #fileInput
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              class="ps-visually-hidden"
+              (change)="onFileSelected($event)" />
+            <button mat-stroked-button color="primary" type="button" (click)="fileInput.click()">
+              <mat-icon>add_a_photo</mat-icon>
+              Bilddatei auswählen (JPEG, PNG, WebP)
+            </button>
 
-          @if (selectedFile(); as file) {
-            <span class="ps-file-meta">{{ file.name }} ({{ formatBytes(file.size) }})</span>
-          }
-        </div>
-
-        @if (previewUrl(); as url) {
-          <div class="ps-preview-wrap">
-            <img [src]="url" alt="Vorschau des ausgewählten Fotos" class="ps-preview-img" />
+            @if (selectedFile(); as file) {
+              <span class="ps-file-meta">{{ file.name }} ({{ formatBytes(file.size) }})</span>
+            } @else if (data.maxUploadSizeMb) {
+              <span class="ps-file-meta">Max. {{ data.maxUploadSizeMb }} MB je Datei</span>
+            }
           </div>
+
+          @if (fileTooLarge()) {
+            <p class="ps-upload-error" role="alert">
+              Die ausgewählte Datei überschreitet das Limit von {{ data.maxUploadSizeMb }} MB.
+            </p>
+          }
+
+          @if (previewUrl(); as url) {
+            <div class="ps-preview-wrap">
+              <img [src]="url" alt="Vorschau des ausgewählten Fotos" class="ps-preview-img" />
+            </div>
+          }
         }
 
         <mat-form-field appearance="outline">
@@ -99,7 +130,7 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
               <mat-option [value]="null">Keine Verknüpfung</mat-option>
               @for (ev of data.careEvents.slice(0, 20); track ev.id) {
                 <mat-option [value]="ev.id">
-                  {{ formatCareEventType(ev.eventType, ev.customEventLabel) }} · {{ ev.occurredAtUtc.slice(0, 10) }}
+                  {{ formatCareEventType(ev.eventType, ev.customEventLabel) }} · {{ ev.occurredAtUtc | date:'dd.MM.yyyy' }}
                 </mat-option>
               }
             </mat-select>
@@ -119,8 +150,12 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
 
       <mat-dialog-actions align="end">
         <button mat-button type="button" mat-dialog-close>Abbrechen</button>
-        <button mat-flat-button color="primary" type="submit" [disabled]="!selectedFile() || form.invalid">
-          Foto speichern
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          [disabled]="(!isEdit && (!selectedFile() || fileTooLarge())) || form.invalid">
+          {{ isEdit ? 'Änderungen speichern' : 'Foto speichern' }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -130,7 +165,8 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
       display: flex;
       flex-direction: column;
       gap: 0.75rem;
-      min-width: min(460px, 88vw);
+      width: 100%;
+      min-width: 0;
       padding-top: 0.25rem;
     }
 
@@ -155,6 +191,12 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
       color: var(--ps-text-muted);
     }
 
+    .ps-upload-error {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--ps-danger-fg);
+    }
+
     .ps-preview-wrap {
       border-radius: var(--ps-radius-sm);
       overflow: hidden;
@@ -177,6 +219,7 @@ export class PhotoUploadDialogComponent implements OnDestroy {
   private readonly dialogRef = inject(MatDialogRef<PhotoUploadDialogComponent, PhotoUploadDialogResult>);
   readonly data = inject<PhotoUploadDialogData>(MAT_DIALOG_DATA);
 
+  readonly isEdit = Boolean(this.data.existingPhoto);
   readonly selectedFile = signal<File | null>(null);
   readonly previewUrl = signal<string | null>(null);
 
@@ -184,10 +227,19 @@ export class PhotoUploadDialogComponent implements OnDestroy {
   readonly formatCareEventType = formatCareEventTypeLabel;
 
   readonly form = this.fb.group({
-    capturedAtLocal: ['', notInFutureValidator],
-    careEventId: [null as string | null],
-    notes: ['', Validators.maxLength(2000)]
+    capturedAtLocal: [toLocalDateTimeInput(this.data.existingPhoto?.capturedAtUtc), notInFutureValidator],
+    careEventId: [this.data.existingPhoto?.careEventId ?? (null as string | null)],
+    notes: [this.data.existingPhoto?.notes ?? '', Validators.maxLength(2000)]
   });
+
+  fileTooLarge(): boolean {
+    const file = this.selectedFile();
+    const maxMb = this.data.maxUploadSizeMb;
+    if (!file || !maxMb) {
+      return false;
+    }
+    return file.size > maxMb * 1024 * 1024;
+  }
 
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -201,8 +253,7 @@ export class PhotoUploadDialogComponent implements OnDestroy {
   }
 
   submit(): void {
-    const file = this.selectedFile();
-    if (!file || this.form.invalid) {
+    if (this.form.invalid) {
       return;
     }
 
@@ -211,7 +262,24 @@ export class PhotoUploadDialogComponent implements OnDestroy {
       ? new Date(raw.capturedAtLocal.trim()).toISOString()
       : null;
 
+    if (this.isEdit && this.data.existingPhoto) {
+      this.dialogRef.close({
+        mode: 'edit',
+        photoId: this.data.existingPhoto.id,
+        capturedAtUtc,
+        careEventId: raw.careEventId ?? null,
+        notes: raw.notes?.trim() || null
+      });
+      return;
+    }
+
+    const file = this.selectedFile();
+    if (!file || this.fileTooLarge()) {
+      return;
+    }
+
     this.dialogRef.close({
+      mode: 'upload',
       file,
       capturedAtUtc,
       careEventId: raw.careEventId ?? null,

@@ -22,14 +22,14 @@ public sealed class Milestone6ApiTests : IDisposable
     private readonly List<string> _tempDbPaths = [];
     private readonly List<string> _tempDirs = [];
 
-    private WebApplicationFactory<Program> CreateFactory(int maxUploadSizeMb = 15)
+    private (WebApplicationFactory<Program> Factory, string PhotoDir) CreateFactoryWithDir(int maxUploadSizeMb = 15)
     {
         var dbPath = Path.Combine(Path.GetTempPath(), $"sentinel-m6-test-{Guid.NewGuid():N}.db");
         var photoDir = Path.Combine(Path.GetTempPath(), $"sentinel-m6-photos-{Guid.NewGuid():N}");
         _tempDbPaths.Add(dbPath);
         _tempDirs.Add(photoDir);
 
-        return new WebApplicationFactory<Program>()
+        var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseSetting("Sentinel:Database:ConnectionString", $"Data Source={dbPath}");
@@ -38,7 +38,12 @@ public sealed class Milestone6ApiTests : IDisposable
                 builder.UseSetting("Sentinel:Media:StorageRoot", photoDir);
                 builder.UseSetting("Sentinel:Media:MaxUploadSizeMb", maxUploadSizeMb.ToString());
             });
+
+        return (factory, photoDir);
     }
+
+    private WebApplicationFactory<Program> CreateFactory(int maxUploadSizeMb = 15) =>
+        CreateFactoryWithDir(maxUploadSizeMb).Factory;
 
     public void Dispose()
     {
@@ -134,8 +139,19 @@ public sealed class Milestone6ApiTests : IDisposable
         var thumbRes = await client.GetAsync(newerDto.ThumbnailUrl);
         thumbRes.EnsureSuccessStatusCode();
         Assert.Equal("image/webp", thumbRes.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", thumbRes.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.True(thumbRes.Headers.Contains("Content-Security-Policy"));
         var thumbBytes = await thumbRes.Content.ReadAsByteArrayAsync();
         Assert.True(thumbBytes.Length > 12);
+        // Verify WebP magic bytes (RIFF....WEBP) and scaled dimensions (640x480 -> 480x360)
+        Assert.Equal((byte)'R', thumbBytes[0]);
+        Assert.Equal((byte)'W', thumbBytes[8]);
+        using (var decodedThumb = SKBitmap.Decode(thumbBytes))
+        {
+            Assert.NotNull(decodedThumb);
+            Assert.Equal(480, decodedThumb!.Width);
+            Assert.Equal(360, decodedThumb.Height);
+        }
 
         // 4) PrimaryPhotoId populated on plant overview & detail (PS-UI-002)
         var plants = await client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
@@ -201,6 +217,93 @@ public sealed class Milestone6ApiTests : IDisposable
         // Gallery must still be empty
         var gallery = await client.GetFromJsonAsync<List<PlantPhotoDto>>($"/api/v1/plants/{plant.Id}/photos", JsonOptions);
         Assert.Empty(gallery!);
+    }
+
+    [Fact]
+    public async Task Photos_PhysicalFileCleanup_WebpUpload_SpoofedHeader_CorruptBytes_PutValidation_AndThumbnailFallback()
+    {
+        var (factory, photoDir) = CreateFactoryWithDir(maxUploadSizeMb: 15);
+        await using var _ = factory;
+        var client = factory.CreateClient();
+
+        var plantA = await (await client.PostAsJsonAsync(
+            "/api/v1/plants",
+            new CreatePlantRequest("Calathea", "Goeppertia orbifolia", null, "Bad", SubstrateType.AroidMix, null, null),
+            JsonOptions)).Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        var plantB = await (await client.PostAsJsonAsync(
+            "/api/v1/plants",
+            new CreatePlantRequest("Alocasia", "Alocasia frydek", null, "Wohnzimmer", SubstrateType.AroidMix, null, null),
+            JsonOptions)).Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        var waterB = await (await client.PostAsJsonAsync(
+            $"/api/v1/plants/{plantB!.Id}/waterings",
+            new RecordWateringRequest(null, 100, null),
+            JsonOptions)).Content.ReadFromJsonAsync<CareEventDto>(JsonOptions);
+
+        // 1) WebP upload succeeds with bit-for-bit original preservation
+        var webpBytes = CreateTestImageBytes(300, 200, SKEncodedImageFormat.Webp);
+        var webpRes = await UploadAsync(client, plantA!.Id, webpBytes, "leaf.webp", "image/webp", DateTimeOffset.UtcNow.AddDays(-5), null, "WebP");
+        Assert.Equal(HttpStatusCode.Created, webpRes.StatusCode);
+        var webpDto = await webpRes.Content.ReadFromJsonAsync<PlantPhotoDto>(JsonOptions);
+        Assert.Equal("image/webp", webpDto!.ContentType);
+
+        // Verify physical original & thumbnail files exist on disk
+        var origPath = Path.Combine(photoDir, "originals", plantA.Id.ToString("D"), $"{webpDto.Id:D}.webp");
+        var thumbPath = Path.Combine(photoDir, "thumbnails", plantA.Id.ToString("D"), $"{webpDto.Id:D}.webp");
+        Assert.True(File.Exists(origPath));
+        Assert.True(File.Exists(thumbPath));
+
+        // 2) Missing thumbnail falls back to original file (200 OK)
+        File.Delete(thumbPath);
+        var fallbackRes = await client.GetAsync(webpDto.ThumbnailUrl);
+        Assert.Equal(HttpStatusCode.OK, fallbackRes.StatusCode);
+
+        // 3) Valid PNG sent with spoofed image/jpeg header is detected and stored as image/png
+        var pngBytes = CreateTestImageBytes(200, 200, SKEncodedImageFormat.Png);
+        var spoofHeaderRes = await UploadAsync(client, plantA.Id, pngBytes, "fake.jpg", "image/jpeg", DateTimeOffset.UtcNow.AddDays(-10), null, null);
+        Assert.Equal(HttpStatusCode.Created, spoofHeaderRes.StatusCode);
+        var pngDto = await spoofHeaderRes.Content.ReadFromJsonAsync<PlantPhotoDto>(JsonOptions);
+        Assert.Equal("image/png", pngDto!.ContentType);
+
+        // 4) Corrupted JPEG (valid magic bytes, garbage body) and 0-byte file rejected (400)
+        var corruptJpg = new byte[] { 0xFF, 0xD8, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x04 };
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadAsync(client, plantA.Id, corruptJpg, "bad.jpg", "image/jpeg", null, null, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await UploadAsync(client, plantA.Id, [], "empty.png", "image/png", null, null, null)).StatusCode);
+
+        // 5) Future capturedAtUtc rejected before writing any orphaned files
+        var filesBeforeBadMeta = Directory.GetFiles(photoDir, "*", SearchOption.AllDirectories).Length;
+        var badMetaRes = await UploadAsync(client, plantA.Id, pngBytes, "future.png", "image/png", DateTimeOffset.UtcNow.AddHours(2), null, null);
+        Assert.Equal(HttpStatusCode.BadRequest, badMetaRes.StatusCode);
+        var filesAfterBadMeta = Directory.GetFiles(photoDir, "*", SearchOption.AllDirectories).Length;
+        Assert.Equal(filesBeforeBadMeta, filesAfterBadMeta);
+
+        // 6) PUT rejects cross-plant CareEventId & future CapturedAtUtc; valid capture-date edit reorders & updates PrimaryPhotoId while keeping UploadedAtUtc immutable
+        var badPutEvent = await client.PutAsJsonAsync(
+            $"/api/v1/photos/{pngDto.Id}",
+            new UpdatePlantPhotoRequest(null, waterB!.Id, null),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, badPutEvent.StatusCode);
+
+        var origUploadedAt = pngDto.UploadedAtUtc;
+        var promotedCaptured = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var promoteRes = await client.PutAsJsonAsync(
+            $"/api/v1/photos/{pngDto.Id}",
+            new UpdatePlantPhotoRequest(promotedCaptured, null, "Jetzt neuestes Foto"),
+            JsonOptions);
+        promoteRes.EnsureSuccessStatusCode();
+        var promotedDto = await promoteRes.Content.ReadFromJsonAsync<PlantPhotoDto>(JsonOptions);
+        Assert.Equal(origUploadedAt, promotedDto!.UploadedAtUtc);
+
+        var detailA = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantA.Id}", JsonOptions);
+        Assert.Equal(pngDto.Id, detailA!.PrimaryPhotoId);
+
+        // 7) Deleting photo physically removes files from disk and PrimaryPhotoId falls back to remaining photo
+        var delPng = await client.DeleteAsync($"/api/v1/photos/{pngDto.Id}");
+        Assert.Equal(HttpStatusCode.NoContent, delPng.StatusCode);
+        Assert.False(File.Exists(Path.Combine(photoDir, "originals", plantA.Id.ToString("D"), $"{pngDto.Id:D}.png")));
+        Assert.False(File.Exists(Path.Combine(photoDir, "thumbnails", plantA.Id.ToString("D"), $"{pngDto.Id:D}.webp")));
+
+        var detailAfterDel = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantA.Id}", JsonOptions);
+        Assert.Equal(webpDto.Id, detailAfterDel!.PrimaryPhotoId);
     }
 
     private static async Task<HttpResponseMessage> UploadAsync(

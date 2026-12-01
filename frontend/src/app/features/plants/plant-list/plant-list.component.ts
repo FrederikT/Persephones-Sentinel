@@ -308,6 +308,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
       display: flex;
       flex-direction: column;
       gap: 0.7rem;
+      overflow: hidden;
 
       &--archived {
         opacity: 0.78;

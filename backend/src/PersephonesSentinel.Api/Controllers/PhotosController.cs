@@ -94,6 +94,7 @@ public sealed class PhotosController : ControllerBase
         var result = await _photoService.OpenOriginalAsync(id, cancellationToken);
         Response.Headers.CacheControl = "private, max-age=86400";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; sandbox";
         return File(result.Stream, result.ContentType, enableRangeProcessing: true);
     }
 
@@ -107,6 +108,7 @@ public sealed class PhotosController : ControllerBase
         var result = await _photoService.OpenThumbnailAsync(id, cancellationToken);
         Response.Headers.CacheControl = "private, max-age=86400";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; sandbox";
         return File(result.Stream, result.ContentType, enableRangeProcessing: true);
     }
 

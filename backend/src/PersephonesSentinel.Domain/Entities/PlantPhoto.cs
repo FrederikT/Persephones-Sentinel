@@ -96,8 +96,8 @@ public sealed class PlantPhoto
         }
 
         var uploaded = uploadedAtUtc.ToUniversalTime();
+        ValidateMetadataInputs(capturedAtUtc, uploaded, notes);
         var captured = (capturedAtUtc ?? uploaded).ToUniversalTime();
-        ValidateCapturedAt(captured, uploaded);
 
         return new PlantPhoto
         {
@@ -117,6 +117,20 @@ public sealed class PlantPhoto
             UploadedAtUtc = uploaded,
             Notes = NormalizeOptionalNotes(notes)
         };
+    }
+
+    public static void ValidateMetadataInputs(
+        DateTimeOffset? capturedAtUtc,
+        DateTimeOffset referenceNowUtc,
+        string? notes)
+    {
+        var refUtc = referenceNowUtc.ToUniversalTime();
+        if (capturedAtUtc.HasValue)
+        {
+            ValidateCapturedAt(capturedAtUtc.Value.ToUniversalTime(), refUtc);
+        }
+
+        _ = NormalizeOptionalNotes(notes);
     }
 
     public void UpdateMetadata(
@@ -151,7 +165,8 @@ public sealed class PlantPhoto
 
     private static string NormalizeFileName(string fileName)
     {
-        var baseName = Path.GetFileName((fileName ?? string.Empty).Trim());
+        var sanitized = (fileName ?? string.Empty).Trim().Replace('\\', '/');
+        var baseName = Path.GetFileName(sanitized);
         if (string.IsNullOrWhiteSpace(baseName))
         {
             baseName = "photo";
