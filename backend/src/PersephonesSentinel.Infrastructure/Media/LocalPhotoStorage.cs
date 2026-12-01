@@ -210,6 +210,13 @@ public sealed class LocalPhotoStorage : IPhotoStorage
             }
 
             var info = codec.Info;
+            if (info.Width <= 0 || info.Height <= 0
+                || info.Width > MaxImageDimensionPx || info.Height > MaxImageDimensionPx
+                || (long)info.Width * info.Height > MaxImagePixels)
+            {
+                return false;
+            }
+
             var maxSide = Math.Max(info.Width, info.Height);
             var decodeInfo = info;
             if (maxSide > ThumbnailMaxSidePx)
@@ -239,8 +246,18 @@ public sealed class LocalPhotoStorage : IPhotoStorage
                 thumbBytes = EncodeWebpThumbnail(oriented);
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(thumbnailPath)!);
-            await File.WriteAllBytesAsync(thumbnailPath, thumbBytes, cancellationToken);
+            var thumbDir = Path.GetDirectoryName(thumbnailPath)!;
+            Directory.CreateDirectory(thumbDir);
+            var tempThumbPath = Path.Combine(thumbDir, $".tmp-{Guid.NewGuid():N}.webp");
+            try
+            {
+                await File.WriteAllBytesAsync(tempThumbPath, thumbBytes, cancellationToken);
+                File.Move(tempThumbPath, thumbnailPath, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteFile(tempThumbPath);
+            }
             return true;
         }
         catch (Exception ex)

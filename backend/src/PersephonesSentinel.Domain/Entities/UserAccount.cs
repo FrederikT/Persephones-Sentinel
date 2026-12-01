@@ -20,6 +20,7 @@ public sealed class UserAccount
     public string Username { get; private set; } = string.Empty;
     public string DisplayName { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
+    public string SecurityStamp { get; private set; } = string.Empty;
     public bool IsActive { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
@@ -42,6 +43,7 @@ public sealed class UserAccount
             Username = normalizedUsername,
             DisplayName = normalizedDisplayName,
             PasswordHash = normalizedHash,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
             IsActive = true,
             CreatedAtUtc = utc,
             UpdatedAtUtc = utc,
@@ -59,6 +61,7 @@ public sealed class UserAccount
     public void ChangePasswordHash(string newPasswordHash, DateTimeOffset nowUtc)
     {
         PasswordHash = NormalizePasswordHash(newPasswordHash);
+        SecurityStamp = Guid.NewGuid().ToString("N");
         UpdatedAtUtc = nowUtc.ToUniversalTime();
     }
 

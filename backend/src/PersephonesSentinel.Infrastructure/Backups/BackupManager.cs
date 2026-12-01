@@ -21,6 +21,7 @@ public sealed partial class BackupManager : IBackupManager
 {
     private const string CurrentFormatVersion = "1.0";
     private const int MaxZipEntries = 20_000;
+    private const long MaxManifestBytes = 16L * 1024L * 1024L;
     private static readonly SemaphoreSlim OperationLock = new(1, 1);
 
     private static readonly JsonSerializerOptions ManifestJsonOptions = new(JsonSerializerDefaults.Web)
@@ -80,15 +81,15 @@ public sealed partial class BackupManager : IBackupManager
             var fileName = $"sentinel-backup-{nowUtc:yyyyMMdd-HHmmss}Z.zip";
             var finalArchivePath = ResolveSafeBackupPath(fileName);
 
-            // Avoid same-second collision by appending nothing invalid: wait 1s if file already exists
-            if (File.Exists(finalArchivePath))
+            // Avoid same-second collision by advancing timestamp until unique
+            while (File.Exists(finalArchivePath))
             {
                 nowUtc = nowUtc.AddSeconds(1);
                 fileName = $"sentinel-backup-{nowUtc:yyyyMMdd-HHmmss}Z.zip";
                 finalArchivePath = ResolveSafeBackupPath(fileName);
             }
 
-            var stagingDir = Path.Combine(Path.GetTempPath(), $"sentinel-backup-stage-{Guid.NewGuid():N}");
+            var stagingDir = Path.Combine(_backupRootFullPath, ".staging", $"backup-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
 
             try
@@ -101,11 +102,8 @@ public sealed partial class BackupManager : IBackupManager
                 var exportPayload = await _exportService.BuildJsonExportAsync(cancellationToken);
                 var exportJsonBytes = JsonSerializer.SerializeToUtf8Bytes(exportPayload, ManifestJsonOptions);
 
-                // 3) Collect referenced original photos
-                var photos = await _dbContext.PlantPhotos
-                    .AsNoTracking()
-                    .OrderBy(p => p.Id)
-                    .ToListAsync(cancellationToken);
+                // 3) Read referenced original photos directly from the frozen snapshot DB (eliminates TOCTOU drift)
+                var snapshotPhotos = await ReadPhotoMetadataFromSqliteAsync(snapshotDbPath, cancellationToken);
 
                 var appliedMigrations = await _dbContext.Database.GetAppliedMigrationsAsync(cancellationToken);
                 var latestMigration = appliedMigrations.LastOrDefault() ?? "unknown";
@@ -119,22 +117,23 @@ public sealed partial class BackupManager : IBackupManager
                     await AddFileToArchiveAsync(archive, snapshotDbPath, "database.sqlite", fileManifest, cancellationToken);
                     await AddBytesToArchiveAsync(archive, exportJsonBytes, "export.json", fileManifest, cancellationToken);
 
-                    foreach (var photo in photos)
+                    var photoRootWithSep = _photoRootFullPath.EndsWith(Path.DirectorySeparatorChar)
+                        ? _photoRootFullPath
+                        : _photoRootFullPath + Path.DirectorySeparatorChar;
+
+                    foreach (var (photoId, storageKey, _) in snapshotPhotos)
                     {
-                        var normalizedKey = photo.StorageKey.Replace('\\', '/').TrimStart('/');
+                        var normalizedKey = storageKey.Replace('\\', '/').TrimStart('/');
                         if (normalizedKey.Contains("..", StringComparison.Ordinal))
                         {
-                            continue;
+                            throw new DomainValidationException($"Ungültiger Fotospeicherpfad in Datenbank für Foto '{photoId}'.");
                         }
 
                         var sourcePath = Path.GetFullPath(Path.Combine(_photoRootFullPath, normalizedKey.Replace('/', Path.DirectorySeparatorChar)));
-                        var photoRootWithSep = _photoRootFullPath.EndsWith(Path.DirectorySeparatorChar)
-                            ? _photoRootFullPath
-                            : _photoRootFullPath + Path.DirectorySeparatorChar;
                         if (!sourcePath.StartsWith(photoRootWithSep, StringComparison.Ordinal) || !File.Exists(sourcePath))
                         {
-                            _logger.LogWarning("Photo {PhotoId} missing on disk during backup; skipping file entry", photo.Id);
-                            continue;
+                            throw new DomainValidationException(
+                                $"Konsistenzfehler beim Backup: Originaldatei für Foto '{photoId}' fehlt auf dem Datenträger (PS-DA-005).");
                         }
 
                         var entryName = $"photos/{normalizedKey}";
@@ -253,7 +252,8 @@ public sealed partial class BackupManager : IBackupManager
         var liveDbPath = ResolveLiveSqlitePath();
 
         await OperationLock.WaitAsync(cancellationToken);
-        var stagingDir = Path.Combine(Path.GetTempPath(), $"sentinel-restore-stage-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_backupRootFullPath);
+        var stagingDir = Path.Combine(_backupRootFullPath, ".staging", $"restore-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stagingDir);
 
         try
@@ -266,16 +266,23 @@ public sealed partial class BackupManager : IBackupManager
             Directory.CreateDirectory(extractDir);
             ExtractZipSafely(uploadedZipPath, extractDir, maxArchiveBytes * 2);
 
-            // 1) Read & validate manifest.json
+            // 1) Read & validate manifest.json (bounded size)
             var manifestPath = Path.Combine(extractDir, "manifest.json");
             if (!File.Exists(manifestPath))
             {
                 throw new DomainValidationException("Ungültiges Backup-Archiv: manifest.json fehlt.");
             }
 
-            var manifest = JsonSerializer.Deserialize<BackupManifest>(
-                await File.ReadAllTextAsync(manifestPath, cancellationToken),
-                ManifestJsonOptions);
+            if (new FileInfo(manifestPath).Length > MaxManifestBytes)
+            {
+                throw new DomainValidationException("Ungültiges Backup-Manifest: Datei zu groß.");
+            }
+
+            BackupManifest? manifest;
+            await using (var manifestStream = File.OpenRead(manifestPath))
+            {
+                manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(manifestStream, ManifestJsonOptions, cancellationToken);
+            }
 
             if (manifest is null
                 || !string.Equals(manifest.FormatVersion, CurrentFormatVersion, StringComparison.Ordinal)
@@ -290,10 +297,14 @@ public sealed partial class BackupManager : IBackupManager
                 ? extractDir
                 : extractDir + Path.DirectorySeparatorChar;
 
-            var verifiedPhotos = new List<(string RelativeOriginalKey, string StagedFilePath)>();
+            var verifiedPhotos = new List<(string RelativeOriginalKey, string StagedFilePath, string ActualSha256)>();
             foreach (var (relativeEntry, expected) in manifest.Files)
             {
-                if (string.IsNullOrWhiteSpace(relativeEntry)
+                if (expected is null
+                    || string.IsNullOrWhiteSpace(expected.Sha256)
+                    || expected.Sha256.Length != 64
+                    || !expected.Sha256.All(Uri.IsHexDigit)
+                    || string.IsNullOrWhiteSpace(relativeEntry)
                     || relativeEntry.Contains("..", StringComparison.Ordinal)
                     || relativeEntry.StartsWith('/')
                     || relativeEntry.StartsWith('\\'))
@@ -316,15 +327,15 @@ public sealed partial class BackupManager : IBackupManager
                 if (relativeEntry.StartsWith("photos/originals/", StringComparison.Ordinal))
                 {
                     var keyUnderPhotos = relativeEntry["photos/".Length..];
-                    verifiedPhotos.Add((keyUnderPhotos, stagedFile));
+                    verifiedPhotos.Add((keyUnderPhotos, stagedFile, actualSha));
                 }
             }
 
-            // 3) Verify staged SQLite database integrity before swap
+            // 3) Verify staged SQLite database integrity, Sentinel schema, and DB-to-photo cross-consistency before swap
             var stagedDbPath = Path.Combine(extractDir, "database.sqlite");
-            await VerifySqliteIntegrityAsync(stagedDbPath, cancellationToken);
+            await VerifySqliteIntegrityAndSchemaAsync(stagedDbPath, verifiedPhotos, cancellationToken);
 
-            // 4) Atomic swap with rollback safety net
+            // 4) Atomic swap with WAL checkpoint & rollback safety net
             var rollbackDir = Path.Combine(stagingDir, "rollback");
             Directory.CreateDirectory(rollbackDir);
             var rollbackDb = Path.Combine(rollbackDir, "previous.sqlite");
@@ -332,6 +343,7 @@ public sealed partial class BackupManager : IBackupManager
             var liveThumbnailsDir = Path.Combine(_photoRootFullPath, "thumbnails");
             var rollbackOriginalsDir = Path.Combine(rollbackDir, "originals");
 
+            await CheckpointLiveWalAsync(liveDbPath, cancellationToken);
             await _dbContext.Database.CloseConnectionAsync();
             SqliteConnection.ClearAllPools();
 
@@ -356,13 +368,16 @@ public sealed partial class BackupManager : IBackupManager
                 File.Copy(stagedDbPath, liveDbPath, overwrite: true);
 
                 // Replace originals atomically from verified backup entries
-                TryDeleteDirectory(liveOriginalsDir);
+                if (Directory.Exists(liveOriginalsDir))
+                {
+                    Directory.Delete(liveOriginalsDir, recursive: true);
+                }
                 Directory.CreateDirectory(liveOriginalsDir);
                 var photoRootWithSep = _photoRootFullPath.EndsWith(Path.DirectorySeparatorChar)
                     ? _photoRootFullPath
                     : _photoRootFullPath + Path.DirectorySeparatorChar;
 
-                foreach (var (relativeKey, stagedPhotoPath) in verifiedPhotos)
+                foreach (var (relativeKey, stagedPhotoPath, _) in verifiedPhotos)
                 {
                     var destPath = Path.GetFullPath(Path.Combine(_photoRootFullPath, relativeKey.Replace('/', Path.DirectorySeparatorChar)));
                     if (!destPath.StartsWith(photoRootWithSep, StringComparison.Ordinal))
@@ -379,8 +394,8 @@ public sealed partial class BackupManager : IBackupManager
                 Directory.CreateDirectory(liveThumbnailsDir);
 
                 SqliteConnection.ClearAllPools();
-                await _dbContext.Database.MigrateAsync(cancellationToken);
-                await EnableSqlitePragmasAsync(cancellationToken);
+                await _dbContext.Database.MigrateAsync(CancellationToken.None);
+                await EnableSqlitePragmasAsync(CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -393,9 +408,9 @@ public sealed partial class BackupManager : IBackupManager
                     File.Copy(rollbackDb, liveDbPath, overwrite: true);
                 }
 
+                TryDeleteDirectory(liveOriginalsDir);
                 if (hadPreviousOriginals && Directory.Exists(rollbackOriginalsDir))
                 {
-                    TryDeleteDirectory(liveOriginalsDir);
                     CopyDirectory(rollbackOriginalsDir, liveOriginalsDir);
                 }
 
@@ -445,7 +460,60 @@ public sealed partial class BackupManager : IBackupManager
         }
     }
 
-    private static async Task VerifySqliteIntegrityAsync(string sqlitePath, CancellationToken cancellationToken)
+    private static async Task CheckpointLiveWalAsync(string liveDbPath, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(liveDbPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var connBuilder = new SqliteConnectionStringBuilder { DataSource = liveDbPath, Mode = SqliteOpenMode.ReadWrite };
+            await using var conn = new SqliteConnection(connBuilder.ConnectionString);
+            await conn.OpenAsync(cancellationToken);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch
+        {
+            // Best-effort WAL flush prior to rollback snapshot.
+        }
+    }
+
+    private static async Task<List<(string Id, string StorageKey, string Sha256Hex)>> ReadPhotoMetadataFromSqliteAsync(
+        string sqlitePath,
+        CancellationToken cancellationToken)
+    {
+        var results = new List<(string, string, string)>();
+        var connBuilder = new SqliteConnectionStringBuilder { DataSource = sqlitePath, Mode = SqliteOpenMode.ReadOnly };
+        await using var conn = new SqliteConnection(connBuilder.ConnectionString);
+        await conn.OpenAsync(cancellationToken);
+
+        await using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'PlantPhotos';";
+        var hasTable = Convert.ToInt64(await checkCmd.ExecuteScalarAsync(cancellationToken)) > 0;
+        if (!hasTable)
+        {
+            return results;
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT Id, StorageKey, Sha256Hex FROM PlantPhotos ORDER BY Id;";
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            results.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+        }
+
+        return results;
+    }
+
+    private static async Task VerifySqliteIntegrityAndSchemaAsync(
+        string sqlitePath,
+        IReadOnlyList<(string RelativeOriginalKey, string StagedFilePath, string ActualSha256)> verifiedPhotos,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -459,6 +527,30 @@ public sealed partial class BackupManager : IBackupManager
             if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
             {
                 throw new DomainValidationException("Die SQLite-Datenbank im Backup-Archiv ist beschädigt.");
+            }
+
+            await using var schemaCmd = conn.CreateCommand();
+            schemaCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory';";
+            if (Convert.ToInt64(await schemaCmd.ExecuteScalarAsync(cancellationToken)) == 0)
+            {
+                throw new DomainValidationException("Die SQLite-Datenbank im Backup-Archiv enthält kein gültiges Sentinel-Schema.");
+            }
+
+            var dbPhotos = await ReadPhotoMetadataFromSqliteAsync(sqlitePath, cancellationToken);
+            var archivePhotoMap = verifiedPhotos.ToDictionary(
+                p => p.RelativeOriginalKey.Replace('\\', '/'),
+                p => p.ActualSha256,
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (photoId, storageKey, expectedSha) in dbPhotos)
+            {
+                var key = storageKey.Replace('\\', '/').TrimStart('/');
+                if (!archivePhotoMap.TryGetValue(key, out var actualSha)
+                    || !string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new DomainValidationException(
+                        $"Konsistenzprüfung fehlgeschlagen: Foto '{photoId}' aus der Datenbank fehlt oder weicht im Archiv ab (PS-DA-005).");
+                }
             }
         }
         catch (DomainValidationException)
@@ -626,6 +718,7 @@ public sealed partial class BackupManager : IBackupManager
 
             long totalExtracted = 0;
             var buffer = new byte[81920];
+            var seenEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var entry in archive.Entries)
             {
@@ -637,9 +730,10 @@ public sealed partial class BackupManager : IBackupManager
 
                 if (string.IsNullOrWhiteSpace(normalized)
                     || normalized.Contains("..", StringComparison.Ordinal)
-                    || normalized.StartsWith('/'))
+                    || normalized.StartsWith('/')
+                    || !seenEntries.Add(normalized))
                 {
-                    throw new DomainValidationException("Unsicherer Pfad im Backup-Archiv erkannt.");
+                    throw new DomainValidationException("Unsicherer oder doppelter Pfad im Backup-Archiv erkannt.");
                 }
 
                 var targetPath = Path.GetFullPath(Path.Combine(destRootFull, normalized.Replace('/', Path.DirectorySeparatorChar)));

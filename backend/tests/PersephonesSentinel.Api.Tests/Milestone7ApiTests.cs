@@ -2,15 +2,18 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using PersephonesSentinel.Application.Auth;
 using PersephonesSentinel.Application.Backups;
 using PersephonesSentinel.Application.Photos;
 using PersephonesSentinel.Application.Plants;
 using PersephonesSentinel.Domain.Enums;
+using PersephonesSentinel.Infrastructure.Security;
 using SkiaSharp;
 using Xunit;
 
@@ -52,6 +55,7 @@ public sealed class Milestone7ApiTests : IDisposable
 
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         foreach (var path in _tempFiles)
         {
             TryDeleteFile(path);
@@ -259,6 +263,148 @@ public sealed class Milestone7ApiTests : IDisposable
         var goodLogin = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest("sentinel_admin", "NewStrongPassword456!"), JsonOptions);
         Assert.Equal(HttpStatusCode.OK, goodLogin.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/plants")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Backups_RetentionPruning_Delete_PathTraversal_ZipSlip_CorruptSqlite_AndPopulatedPreserve()
+    {
+        await using var factory = CreateFactory(retentionCount: 2);
+        var client = factory.CreateClient();
+
+        // Populate a plant so we can verify rejected restores leave live data untouched
+        var livePlant = await (await client.PostAsJsonAsync(
+            "/api/v1/plants",
+            new CreatePlantRequest("Live Pflanze", "Monstera", null, "Wohnzimmer", SubstrateType.AroidMix, null, null),
+            JsonOptions)).Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        Assert.NotNull(livePlant);
+
+        // 1) Create 3 rapid consecutive backups with retentionCount=2 -> only 2 newest remain (tests collision while-loop + EnforceRetention)
+        var b1 = await (await client.PostAsync("/api/v1/backups", null)).Content.ReadFromJsonAsync<BackupArchiveInfoDto>(JsonOptions);
+        var b2 = await (await client.PostAsync("/api/v1/backups", null)).Content.ReadFromJsonAsync<BackupArchiveInfoDto>(JsonOptions);
+        var b3 = await (await client.PostAsync("/api/v1/backups", null)).Content.ReadFromJsonAsync<BackupArchiveInfoDto>(JsonOptions);
+        Assert.NotNull(b1);
+        Assert.NotNull(b2);
+        Assert.NotNull(b3);
+        Assert.NotEqual(b1.FileName, b2.FileName);
+        Assert.NotEqual(b2.FileName, b3.FileName);
+
+        var list = await client.GetFromJsonAsync<List<BackupArchiveInfoDto>>("/api/v1/backups", JsonOptions);
+        Assert.Equal(2, list!.Count);
+        Assert.DoesNotContain(list, b => b.FileName == b1.FileName);
+
+        // 2) Delete backup -> 204, then 404 on download; invalid filename -> 400
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/backups/{b2.FileName}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/backups/{b2.FileName}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/backups/evil.zip")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync("/api/v1/backups/evil.zip")).StatusCode);
+
+        // 3) Zip-Slip archive rejected with 400
+        var zipSlipBytes = CreateZipWithEntries(new Dictionary<string, byte[]>
+        {
+            ["../outside.txt"] = Encoding.UTF8.GetBytes("pwned")
+        });
+        using (var form = new MultipartFormDataContent())
+        {
+            form.Add(new ByteArrayContent(zipSlipBytes), "file", "slip.zip");
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/v1/backups/restore", form)).StatusCode);
+        }
+
+        // 4) Corrupt SQLite with valid matching SHA-256 in manifest rejected with 400 (PRAGMA integrity_check)
+        var garbageDb = Encoding.UTF8.GetBytes("NOT_A_VALID_SQLITE_DATABASE_AT_ALL");
+        var garbageSha = Convert.ToHexString(SHA256.HashData(garbageDb)).ToLowerInvariant();
+        var manifestJson = JsonSerializer.Serialize(new
+        {
+            formatVersion = "1.0",
+            createdAtUtc = DateTimeOffset.UtcNow,
+            appVersion = "1.0.0",
+            latestMigration = "test",
+            photoCount = 0,
+            files = new Dictionary<string, object>
+            {
+                ["database.sqlite"] = new { sizeBytes = garbageDb.Length, sha256 = garbageSha }
+            }
+        });
+        var corruptDbZip = CreateZipWithEntries(new Dictionary<string, byte[]>
+        {
+            ["database.sqlite"] = garbageDb,
+            ["manifest.json"] = Encoding.UTF8.GetBytes(manifestJson)
+        });
+        using (var form = new MultipartFormDataContent())
+        {
+            form.Add(new ByteArrayContent(corruptDbZip), "file", "corrupt.zip");
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/v1/backups/restore", form)).StatusCode);
+        }
+
+        // Live populated plant MUST still exist intact after rejected restores!
+        var stillThere = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{livePlant.Id}", JsonOptions);
+        Assert.Equal("Live Pflanze", stillThere!.Nickname);
+    }
+
+    [Fact]
+    public async Task Auth_InvalidAuthModeFailsClosed_RequiredProtectsBackupsAndExports_SessionRevokedOnPasswordChange_AndPbkdf2Unit()
+    {
+        // 1) Invalid AuthMode fails closed on startup
+        await using (var badFactory = CreateFactory(authMode: "InvalidMode"))
+        {
+            Assert.Throws<InvalidOperationException>(() => badFactory.CreateClient());
+        }
+
+        // 2) AuthMode=Required enforces 401 on sensitive endpoints, allows /health, revokes old cookie on password change, rejects whitespace passwords
+        await using var factory = CreateFactory(authMode: "Required");
+        var clientA = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        var clientB = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+        Assert.Equal(HttpStatusCode.OK, (await clientA.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await clientA.GetAsync("/api/v1/backups")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await clientA.GetAsync("/api/v1/exports/care-history?format=csv")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await clientA.PostAsJsonAsync("/api/v1/auth/change-password", new ChangePasswordRequest("a", "NewStrongPassword123!"), JsonOptions)).StatusCode);
+
+        // Whitespace-only password rejected
+        Assert.Equal(HttpStatusCode.BadRequest, (await clientA.PostAsJsonAsync("/api/v1/auth/setup", new SetupAdminRequest("admin_user", null, "            "), JsonOptions)).StatusCode);
+
+        // Setup on clientA, login on clientB (two active sessions)
+        Assert.Equal(HttpStatusCode.Created, (await clientA.PostAsJsonAsync("/api/v1/auth/setup", new SetupAdminRequest("admin_user", "Admin", "InitialPass123!"), JsonOptions)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await clientB.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest("admin_user", "InitialPass123!"), JsonOptions)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await clientB.GetAsync("/api/v1/plants")).StatusCode);
+
+        // Wrong current password rejected
+        Assert.Equal(HttpStatusCode.BadRequest, (await clientA.PostAsJsonAsync("/api/v1/auth/change-password", new ChangePasswordRequest("WrongPass123!", "RotatedPass456!"), JsonOptions)).StatusCode);
+
+        // Change password on clientA -> clientA refreshed cookie works, clientB stale cookie is IMMEDIATELY revoked (401)!
+        Assert.Equal(HttpStatusCode.NoContent, (await clientA.PostAsJsonAsync("/api/v1/auth/change-password", new ChangePasswordRequest("InitialPass123!", "RotatedPass456!"), JsonOptions)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await clientA.GetAsync("/api/v1/plants")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await clientB.GetAsync("/api/v1/plants")).StatusCode);
+
+        // Export never leaks password hashes (PS-SC-006)
+        var exportJsonText = await (await clientA.GetAsync("/api/v1/exports/care-history?format=json")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("pbkdf2-sha256", exportJsonText, StringComparison.OrdinalIgnoreCase);
+
+        // 3) Pbkdf2PasswordHasher unit checks & CSV semicolon/formula checks
+        var hasher = new Pbkdf2PasswordHasher();
+        var h1 = hasher.HashPassword("StrongPassword123!");
+        var h2 = hasher.HashPassword("StrongPassword123!");
+        Assert.NotEqual(h1, h2); // Unique random salt
+        Assert.True(hasher.VerifyPassword("StrongPassword123!", h1));
+        Assert.False(hasher.VerifyPassword("WrongPassword123!", h1));
+        Assert.False(hasher.VerifyPassword("StrongPassword123!", "invalid-format"));
+
+        Assert.Equal("\"a;b\"", CareHistoryExportService.EscapeCsv("a;b"));
+        Assert.Equal("' =SUM(1,2)", CareHistoryExportService.EscapeCsv(" =SUM(1,2)").Trim('"'));
+    }
+
+    private static byte[] CreateZipWithEntries(Dictionary<string, byte[]> entries)
+    {
+        using var ms = new MemoryStream();
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, data) in entries)
+            {
+                var entry = archive.CreateEntry(name);
+                using var s = entry.Open();
+                s.Write(data, 0, data.Length);
+            }
+        }
+        return ms.ToArray();
     }
 
     private static byte[] TamperZipEntry(byte[] originalZip, string entryName)

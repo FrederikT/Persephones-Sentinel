@@ -100,15 +100,18 @@ public sealed class CareHistoryExportService
             return string.Empty;
         }
 
-        // Neutralize spreadsheet formula injection (CWE-1236)
+        // Neutralize spreadsheet formula injection (CWE-1236) including leading whitespace/newlines
         var safe = value;
-        var first = safe[0];
-        if (first is '=' or '+' or '-' or '@' or '\t' or '\r')
+        var trimmedStart = safe.TrimStart();
+        var startsWithFormula = safe[0] is '=' or '+' or '-' or '@' or '\t' or '\r' or '\n'
+            || (trimmedStart.Length > 0 && trimmedStart[0] is '=' or '+' or '-' or '@' or '\t');
+        if (startsWithFormula)
         {
             safe = "'" + safe;
         }
 
-        if (safe.Contains(',') || safe.Contains('"') || safe.Contains('\n') || safe.Contains('\r'))
+        // Quote fields containing comma, semicolon (German Excel delimiter), quote, or newlines
+        if (safe.Contains(',') || safe.Contains(';') || safe.Contains('"') || safe.Contains('\n') || safe.Contains('\r'))
         {
             return "\"" + safe.Replace("\"", "\"\"") + "\"";
         }

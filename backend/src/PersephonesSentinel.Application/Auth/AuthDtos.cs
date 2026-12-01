@@ -24,4 +24,5 @@ public sealed record ChangePasswordRequest(
 public sealed record AuthenticatedUserDto(
     Guid Id,
     string Username,
-    string DisplayName);
+    string DisplayName,
+    string SecurityStamp);

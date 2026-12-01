@@ -1,11 +1,17 @@
+using System.Net;
+using System.Security.Claims;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PersephonesSentinel.Api.Background;
 using PersephonesSentinel.Api.Filters;
 using PersephonesSentinel.Api.Middleware;
 using PersephonesSentinel.Application.Abstractions;
+using PersephonesSentinel.Application.Auth;
 using PersephonesSentinel.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,8 +32,9 @@ builder.Services.AddOpenApi();
 builder.Services.AddSentinelInfrastructure(builder.Configuration);
 
 var securitySection = builder.Configuration.GetSection(SecurityOptions.SectionName);
-var configuredAuthMode = (securitySection["AuthMode"] ?? "LocalTrusted").Trim();
+var configuredAuthMode = (securitySection["AuthMode"] ?? "Required").Trim();
 var requireHttpsCookie = !bool.TryParse(securitySection["RequireHttpsCookie"], out var parsedHttps) || parsedHttps;
+var trustDockerProxy = bool.TryParse(securitySection["TrustDockerProxy"], out var parsedTrustProxy) && parsedTrustProxy;
 var sessionHours = int.TryParse(securitySection["SessionHours"], out var parsedHours)
     ? Math.Clamp(parsedHours, 1, 720)
     : SecurityOptions.DefaultSessionHours;
@@ -38,7 +45,7 @@ builder.Services
     {
         options.Cookie.Name = "ps_session";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SameSite = SameSiteMode.Strict;
         options.Cookie.SecurePolicy = (!builder.Environment.IsDevelopment() && requireHttpsCookie)
             ? CookieSecurePolicy.Always
             : CookieSecurePolicy.SameAsRequest;
@@ -46,6 +53,25 @@ builder.Services
         options.SlidingExpiration = true;
         options.Events = new CookieAuthenticationEvents
         {
+            OnValidatePrincipal = async ctx =>
+            {
+                var userIdRaw = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var stamp = ctx.Principal?.FindFirstValue("security_stamp");
+                if (!Guid.TryParse(userIdRaw, out var userId) || string.IsNullOrWhiteSpace(stamp))
+                {
+                    ctx.RejectPrincipal();
+                    await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+
+                var authService = ctx.HttpContext.RequestServices.GetRequiredService<AuthService>();
+                var isValid = await authService.ValidateSessionStampAsync(userId, stamp, ctx.HttpContext.RequestAborted);
+                if (!isValid)
+                {
+                    ctx.RejectPrincipal();
+                    await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+            },
             OnRedirectToLogin = ctx =>
             {
                 ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -60,6 +86,21 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var allowedOrigins = builder.Configuration
     .GetSection("Sentinel:Cors:AllowedOrigins")
@@ -79,6 +120,13 @@ builder.Services.AddCors(options =>
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    if (trustDockerProxy)
+    {
+        // Trust private Docker bridge subnets when explicitly running behind the bundled frontend Nginx proxy
+        options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
+        options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
+        options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
+    }
 });
 
 var app = builder.Build();
@@ -125,6 +173,7 @@ await DependencyInjection.InitializeDatabaseAsync(app.Services, applyMigrations)
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors("SentinelDefault");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -133,7 +182,11 @@ if (isAuthRequired)
     app.Use(async (context, next) =>
     {
         var path = context.Request.Path;
-        if (path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        var requiresCookieAuth =
+            path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || (!app.Environment.IsDevelopment() && path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase));
+
+        if (requiresCookieAuth)
         {
             var isAnonymousApiPath =
                 path.Equals("/api/v1/auth/status", StringComparison.OrdinalIgnoreCase)

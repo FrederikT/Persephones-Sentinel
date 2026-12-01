@@ -452,6 +452,7 @@ public sealed class SentinelDbContext : DbContext
             entity.Property(u => u.Username).HasMaxLength(UserAccount.MaxUsernameLength).IsRequired();
             entity.Property(u => u.DisplayName).HasMaxLength(UserAccount.MaxDisplayNameLength).IsRequired();
             entity.Property(u => u.PasswordHash).HasMaxLength(UserAccount.MaxPasswordHashLength).IsRequired();
+            entity.Property(u => u.SecurityStamp).HasMaxLength(64).IsRequired();
             entity.Property(u => u.IsActive).IsRequired();
             entity.Property(u => u.CreatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();
             entity.Property(u => u.UpdatedAtUtc).HasConversion(utcConverter).HasMaxLength(40).IsRequired();

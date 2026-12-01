@@ -66,12 +66,14 @@ public static class DependencyInjection
         var securityOptions = new SecurityOptions
         {
             AuthMode = string.IsNullOrWhiteSpace(securitySection["AuthMode"])
-                ? "LocalTrusted"
+                ? "Required"
                 : securitySection["AuthMode"]!.Trim(),
             RequireHttpsCookie = !bool.TryParse(securitySection["RequireHttpsCookie"], out var reqHttps) || reqHttps,
+            TrustDockerProxy = bool.TryParse(securitySection["TrustDockerProxy"], out var trustProxy) && trustProxy,
             SessionHours = int.TryParse(securitySection["SessionHours"], out var sessionHours)
                 ? sessionHours
                 : SecurityOptions.DefaultSessionHours,
+            SetupToken = securitySection["SetupToken"],
             BootstrapAdminUsername = securitySection["BootstrapAdminUsername"],
             BootstrapAdminPassword = securitySection["BootstrapAdminPassword"]
         };

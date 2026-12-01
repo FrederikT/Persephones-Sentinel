@@ -8,9 +8,11 @@ public sealed class SecurityOptions
     public const string SectionName = "Sentinel:Security";
     public const int DefaultSessionHours = 24;
 
-    public string AuthMode { get; set; } = "LocalTrusted";
+    public string AuthMode { get; set; } = "Required";
     public bool RequireHttpsCookie { get; set; } = true;
+    public bool TrustDockerProxy { get; set; } = false;
     public int SessionHours { get; set; } = DefaultSessionHours;
+    public string? SetupToken { get; set; }
     public string? BootstrapAdminUsername { get; set; }
     public string? BootstrapAdminPassword { get; set; }
 
@@ -26,6 +28,7 @@ public sealed class BackupOptions
     public const int DefaultIntervalHours = 24;
     public const int DefaultRetentionCount = 14;
     public const int DefaultMaxRestoreArchiveSizeMb = 250;
+    public const int MaxAllowedRestoreArchiveSizeMb = 250;
 
     public string BackupRoot { get; set; } = "data/backups";
     public bool AutoBackupEnabled { get; set; } = true;
@@ -35,7 +38,7 @@ public sealed class BackupOptions
 
     public int GetEffectiveIntervalHours() => Math.Clamp(IntervalHours, 1, 720);
     public int GetEffectiveRetentionCount() => Math.Clamp(RetentionCount, 1, 365);
-    public long GetEffectiveMaxRestoreBytes() => Math.Clamp(MaxRestoreArchiveSizeMb, 10, 1024) * 1024L * 1024L;
+    public long GetEffectiveMaxRestoreBytes() => Math.Clamp(MaxRestoreArchiveSizeMb, 10, MaxAllowedRestoreArchiveSizeMb) * 1024L * 1024L;
 }
 
 public interface IPasswordHasher

@@ -62,11 +62,11 @@ import { PlantApiService } from '../../core/services/plant-api.service';
           <form [formGroup]="pwForm" (ngSubmit)="changePassword()" class="ps-pw-form">
             <mat-form-field appearance="outline">
               <mat-label>Aktuelles Passwort</mat-label>
-              <input matInput type="password" formControlName="currentPassword" required />
+              <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" required />
             </mat-form-field>
             <mat-form-field appearance="outline">
               <mat-label>Neues Passwort (mind. 10 Zeichen)</mat-label>
-              <input matInput type="password" formControlName="newPassword" required />
+              <input matInput type="password" formControlName="newPassword" autocomplete="new-password" required />
             </mat-form-field>
             <button mat-stroked-button color="primary" type="submit" [disabled]="busy() || pwForm.invalid">
               Passwort ändern
@@ -173,7 +173,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     .ps-admin-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
       gap: 1rem;
     }
 
