@@ -46,6 +46,7 @@ public sealed class PlantsController : ControllerBase
     }
 
     [HttpPost]
+    [RequestSizeLimit(64 * 1024)]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -58,6 +59,7 @@ public sealed class PlantsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [RequestSizeLimit(64 * 1024)]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

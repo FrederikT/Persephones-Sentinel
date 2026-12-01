@@ -182,13 +182,13 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
                 </span>
               }
 
-              @if (plant.hasMossPole && plant.assessment.mossPole; as mp) {
+              @if (!plant.isArchived && plant.hasMossPole && plant.assessment.mossPole; as mp) {
                 <span
                   class="ps-badge"
-                  [class.ps-badge--unknown]="mp.moistureStatus === 'Unknown'"
                   [class.ps-badge--check]="mp.recommendedAction === 'CheckMoisture' || mp.recommendedAction === 'Water' || mp.recommendedAction === 'HoldWatering'"
-                  [class.ps-badge--ok]="mp.recommendedAction === 'None'">
-                  Moosstab: {{ formatAction(mp.recommendedAction) }}
+                  [class.ps-badge--unknown]="mp.recommendedAction === 'None' && mp.moistureStatus === 'Unknown'"
+                  [class.ps-badge--ok]="mp.recommendedAction === 'None' && mp.moistureStatus !== 'Unknown'">
+                  Moosstab: {{ mp.recommendedAction === 'None' && mp.moistureStatus === 'Unknown' ? formatMoisture(mp.moistureStatus) : formatAction(mp.recommendedAction) }}
                 </span>
               }
             </div>

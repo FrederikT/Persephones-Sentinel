@@ -299,6 +299,7 @@ export interface CreateCareEventRequest {
   newSubstrateType?: SubstrateType | null;
   customEventLabel?: string | null;
   notes?: string | null;
+  target?: CareTarget;
 }
 
 export interface UpdateCareEventRequest {

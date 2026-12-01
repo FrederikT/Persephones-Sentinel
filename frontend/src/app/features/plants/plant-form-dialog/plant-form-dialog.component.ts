@@ -108,7 +108,7 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
         </mat-form-field>
 
         <div class="ps-form-grid__full">
-          <mat-checkbox formControlName="hasMossPole">
+          <mat-checkbox formControlName="hasMossPole" (change)="onMossPoleToggle($event.checked)">
             Pflanze hat einen eigenen Moosstab (getrennter Gieß- & Kontrollzyklus)
           </mat-checkbox>
         </div>
@@ -117,7 +117,7 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
           <mat-form-field appearance="outline">
             <mat-label>Moosstab-Substrat</mat-label>
             <mat-select formControlName="mossPoleSubstrateType">
-              @for (opt of substrateOptions; track opt.value) {
+              @for (opt of mossPoleSubstrateOptions; track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
@@ -126,6 +126,9 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
           <mat-form-field appearance="outline">
             <mat-label>Moosstab-Kontrollintervall (Tage, 1–60)</mat-label>
             <input matInput type="number" step="1" min="1" max="60" formControlName="mossPoleCheckIntervalDays" placeholder="Standard: 3" />
+            @if (form.controls.mossPoleCheckIntervalDays.invalid) {
+              <mat-error>Bitte ganze Zahl zwischen 1 und 60 Tagen angeben (oder leer lassen).</mat-error>
+            }
           </mat-form-field>
         }
 
@@ -184,6 +187,7 @@ export class PlantFormDialogComponent implements OnInit {
 
   readonly isEdit = Boolean(this.data?.plant);
   readonly substrateOptions = SUBSTRATE_OPTIONS;
+  readonly mossPoleSubstrateOptions = SUBSTRATE_OPTIONS.filter((opt) => opt.value !== 'Unknown');
   readonly speciesProfiles = signal<SpeciesProfile[]>([]);
   readonly containers = signal<PlantContainer[]>([]);
 
@@ -222,6 +226,16 @@ export class PlantFormDialogComponent implements OnInit {
         // Non-blocking
       }
     });
+  }
+
+  onMossPoleToggle(enabled: boolean): void {
+    if (!enabled) {
+      this.form.controls.mossPoleCheckIntervalDays.setValue(null);
+      this.form.controls.mossPoleCheckIntervalDays.markAsPristine();
+      this.form.controls.mossPoleCheckIntervalDays.updateValueAndValidity();
+    } else if (this.form.controls.mossPoleSubstrateType.value === 'Unknown') {
+      this.form.controls.mossPoleSubstrateType.setValue('SphagnumMoss');
+    }
   }
 
   onSpeciesSelected(profileId: string | null): void {

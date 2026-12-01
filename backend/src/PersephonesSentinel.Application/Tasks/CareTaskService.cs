@@ -139,6 +139,12 @@ public sealed class CareTaskService
             throw new DomainValidationException("Für eine archivierte Pflanze können keine Aufgaben verschoben werden.");
         }
 
+        if (!plant.HasMossPole && request.Category is
+                CareTaskCategory.CheckMossPole or CareTaskCategory.WaterMossPole or CareTaskCategory.HoldMossPoleWateringWarning)
+        {
+            throw new DomainValidationException("Für diese Pflanze ist kein Moosstab aktiviert.");
+        }
+
         var nowUtc = _clock.UtcNow;
         var existing = await _snoozeRepository.GetAsync(request.PlantId, request.Category, cancellationToken);
         if (existing is null)

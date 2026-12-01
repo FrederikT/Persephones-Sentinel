@@ -91,9 +91,10 @@ public sealed class CareEvent
             throw new DomainValidationException("Ungültiges Pflegeziel (CareTarget).");
         }
 
-        if (target == CareTarget.MossPole && eventType is CareEventType.Repotting or CareEventType.Pruning)
+        if (target == CareTarget.MossPole && eventType is not (CareEventType.Watering or CareEventType.Note))
         {
-            throw new DomainValidationException("Umtopfen oder Rückschnitt kann nicht dem Pflegeziel 'Moosstab' zugeordnet werden.");
+            throw new DomainValidationException(
+                "Für das Pflegeziel 'Moosstab' sind nur Gießereignisse oder Notizen zulässig.");
         }
 
         ValidateFields(

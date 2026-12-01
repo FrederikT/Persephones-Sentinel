@@ -53,12 +53,12 @@ Persephone's Sentinel ist eine eigenständige, selbst gehostete Pflanzenpflege-W
 Die Abhängigkeiten zeigen strikt nach innen:
 
 1. **`PersephonesSentinel.Domain`**
-   - Enthält fachliche Entitäten (`Plant`, `SpeciesProfile`, `PlantProfileOverride`, `LocationHistoryEntry`, `PlantContainer`, `Fertilizer`, `CareEvent`; ab M4/M6 zusätzlich `ManualCheck`, `Sensor`, `Measurement`, `PlantPhoto`, `CareTask`), Enums/Value Objects und reine Domänenregeln (`PlantCareEvaluator`: Feuchtigkeits-/Pflegezustand, Gefäßkonflikterkennung, Vordüngungs-/Wirkungsdauer-Hinweise).
+   - Enthält fachliche Entitäten (`Plant`, `SpeciesProfile`, `PlantProfileOverride`, `LocationHistoryEntry`, `PlantContainer`, `Fertilizer`, `CareEvent`, `ManualCheck`, `Sensor`, `SensorAssignment`, `SensorCalibration`, `Measurement`, `CareTaskSnooze`, `NotificationPreference`, `NotificationRecord`; ab M6 zusätzlich `PlantPhoto`), Enums/Value Objects (inkl. `CareTarget`: `Pot` vs. `MossPole`) und reine Domänenregeln (`PlantCareEvaluator`: Feuchtigkeits-/Pflegezustand inkl. `MossPoleAssessment`, Gefäßkonflikterkennung, Vordüngungs-/Wirkungsdauer-Hinweise; `CareTaskEvaluator`: priorisierte Aufgaben-Engine & vorsichtig adaptive Kontrollintervalle mit biologischen Schutzgrenzen).
    - **Keine** Abhängigkeiten zu EF Core, ASP.NET Core, HTTP oder Dateisystem.
    - Zeitstempel werden konsequent als `DateTimeOffset` in **UTC** gespeichert; die lokale Darstellung erfolgt im Frontend.
 
 2. **`PersephonesSentinel.Application`**
-   - Enthält Use-Case-Services (`PlantService`, `SpeciesProfileService`, `ContainerService`, `FertilizerService`, `CareEventService`, `ManualCheckService`, `SensorService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und spätere externe Adapter.
+   - Enthält Use-Case-Services (`PlantService`, `SpeciesProfileService`, `ContainerService`, `FertilizerService`, `CareEventService`, `ManualCheckService`, `SensorService`, `CareTaskService`, `NotificationService`), DTOs/Contracts, fachliche Validierung sowie stabile Schnittstellen für Persistenz und spätere externe Adapter.
    - Trennt API-DTOs ausdrücklich von Persistenzmodellen.
 
 3. **`PersephonesSentinel.Infrastructure`**

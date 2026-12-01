@@ -188,13 +188,13 @@ public static class PlantCareEvaluator
             : null;
 
         var lastFertilizing = activeEvents
-            .Where(e => e.EventType == CareEventType.Fertilizing)
+            .Where(e => e.EventType == CareEventType.Fertilizing && e.Target == CareTarget.Pot)
             .OrderByDescending(e => e.OccurredAtUtc)
             .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();
 
         var lastRepotting = activeEvents
-            .Where(e => e.EventType == CareEventType.Repotting)
+            .Where(e => e.EventType == CareEventType.Repotting && e.Target == CareTarget.Pot)
             .OrderByDescending(e => e.OccurredAtUtc)
             .ThenByDescending(e => e.RecordedAtUtc)
             .FirstOrDefault();

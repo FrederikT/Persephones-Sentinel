@@ -53,7 +53,7 @@ public sealed class ManualCheck
                 "Eine Moosstab-Feuchtigkeitskontrolle muss einer konkreten Pflanze zugeordnet sein.");
         }
 
-        if (moistureStatus == MoistureStatus.Unknown)
+        if (!Enum.IsDefined(moistureStatus) || moistureStatus == MoistureStatus.Unknown)
         {
             throw new DomainValidationException(
                 "Bitte einen konkreten qualitativen Feuchtigkeitszustand (z. B. Trocken, Leicht feucht, Optimal, Feucht, Zu nass) auswählen.");

@@ -66,7 +66,7 @@ public sealed class Milestone55ApiTests : IDisposable
         Assert.NotNull(monstera.Assessment.MossPole);
         Assert.Null(ficus.Assessment.MossPole);
 
-        // 2) Reject MossPole manual check & watering on Ficus without active moss pole (PS-RU-019)
+        // 2) Reject MossPole manual check, watering & snooze on Ficus without active moss pole (PS-RU-019)
         var badCheck = await client.PostAsJsonAsync(
             "/api/v1/manual-checks",
             new RecordManualCheckRequest(ficus.Id, null, MoistureStatus.Dry, null, null, null, CareTarget.MossPole),
@@ -79,7 +79,13 @@ public sealed class Milestone55ApiTests : IDisposable
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, badWater.StatusCode);
 
-        // 3) Bulk MossPole watering with mixed plants (monstera + ficus) fails atomically (400, zero writes)
+        var badSnooze = await client.PostAsJsonAsync(
+            "/api/v1/tasks/snooze",
+            new SnoozeCareTaskRequest(ficus.Id, CareTaskCategory.WaterMossPole, DateTimeOffset.UtcNow.AddDays(1), "Test"),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, badSnooze.StatusCode);
+
+        // 3) Bulk MossPole watering with mixed plants (monstera + ficus) fails atomically (400, zero writes on BOTH)
         var badBulk = await client.PostAsJsonAsync(
             "/api/v1/care-events/bulk",
             new BulkCareEventsRequest(
@@ -92,6 +98,11 @@ public sealed class Milestone55ApiTests : IDisposable
                 CareTarget.MossPole),
             JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, badBulk.StatusCode);
+
+        var monsteraAfterBadBulk = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{monstera.Id}", JsonOptions);
+        var ficusAfterBadBulk = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{ficus.Id}", JsonOptions);
+        Assert.Empty(monsteraAfterBadBulk!.CareEvents);
+        Assert.Empty(ficusAfterBadBulk!.CareEvents);
 
         // 4) Bulk MossPole watering for Monstera succeeds and leaves pot LastWateredAtUtc null (QS-17)
         var goodBulk = await client.PostAsJsonAsync(
@@ -146,6 +157,66 @@ public sealed class Milestone55ApiTests : IDisposable
         Assert.Null(afterDeactivate.Assessment.MossPole);
         Assert.Single(afterDeactivate.CareEvents); // Moss pole watering preserved in history!
         Assert.Single(afterDeactivate.ManualChecks); // Moss pole check preserved in history!
+
+        // Verify moss-pole tasks are cleared and post-deactivation moss-pole actions are rejected
+        var tasksAfterDeactivate = await client.GetFromJsonAsync<List<CareTaskDto>>("/api/v1/tasks?includeSnoozed=true", JsonOptions);
+        Assert.DoesNotContain(tasksAfterDeactivate!, t =>
+            t.PlantId == monstera.Id && t.Category is CareTaskCategory.CheckMossPole or CareTaskCategory.WaterMossPole or CareTaskCategory.HoldMossPoleWateringWarning);
+
+        var postDeactivateWater = await client.PostAsJsonAsync(
+            $"/api/v1/plants/{monstera.Id}/waterings",
+            new RecordWateringRequest(null, 80, null, CareTarget.MossPole),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, postDeactivateWater.StatusCode);
+    }
+
+    [Fact]
+    public async Task DetailEndpoint_PreservesPotStatusAfter21MossPoleChecks_AndDashboardPrioritizesMossPoleUrgency()
+    {
+        await using var factory = CreateFactory();
+        var client = factory.CreateClient();
+
+        // Create Plant A (pot Optimal, moss pole will become TooWet) and Plant B (pot CheckMoisture, no moss pole)
+        var plantA = await (await client.PostAsJsonAsync(
+            "/api/v1/plants",
+            new CreatePlantRequest("Zeta Moosstab", "Monstera adansonii", null, "Wohnzimmer", SubstrateType.AroidMix, null, null, HasMossPole: true),
+            JsonOptions)).Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        var plantB = await (await client.PostAsJsonAsync(
+            "/api/v1/plants",
+            new CreatePlantRequest("Alpha Normal", "Ficus benjamina", null, "Wohnzimmer", SubstrateType.UniversalPottingMix, null, null, HasMossPole: false),
+            JsonOptions)).Content.ReadFromJsonAsync<PlantDetailDto>(JsonOptions);
+        Assert.NotNull(plantA);
+        Assert.NotNull(plantB);
+
+        // Record a Pot TooWet check on Plant A, then 21 newer MossPole checks (>20 history limit!)
+        var baseTime = DateTimeOffset.UtcNow.AddHours(-2);
+        var potCheckRes = await client.PostAsJsonAsync(
+            "/api/v1/manual-checks",
+            new RecordManualCheckRequest(plantA.Id, null, MoistureStatus.TooWet, baseTime, "Topf zu nass", null, CareTarget.Pot),
+            JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, potCheckRes.StatusCode);
+
+        for (var i = 1; i <= 21; i++)
+        {
+            var status = i == 21 ? MoistureStatus.TooWet : MoistureStatus.Optimal;
+            var res = await client.PostAsJsonAsync(
+                "/api/v1/manual-checks",
+                new RecordManualCheckRequest(plantA.Id, null, status, baseTime.AddMinutes(i), $"Check {i}", null, CareTarget.MossPole),
+                JsonOptions);
+            Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+        }
+
+        // Detail endpoint MUST still see the Pot TooWet status even though 21 newer MossPole checks exist!
+        var detailA = await client.GetFromJsonAsync<PlantDetailDto>($"/api/v1/plants/{plantA.Id}", JsonOptions);
+        Assert.Equal(MoistureStatus.TooWet, detailA!.Assessment.MoistureStatus);
+        Assert.Equal(RecommendedActionType.HoldWatering, detailA.Assessment.RecommendedAction);
+        Assert.Equal(MoistureStatus.TooWet, detailA.Assessment.MossPole!.MoistureStatus);
+        Assert.Equal(RecommendedActionType.HoldWatering, detailA.Assessment.MossPole.RecommendedAction);
+
+        // Dashboard list MUST prioritize Plant A (Critical) ahead of Plant B ("Alpha Normal", routine CheckMoisture)
+        var list = await client.GetFromJsonAsync<List<PlantSummaryDto>>("/api/v1/plants", JsonOptions);
+        Assert.NotNull(list);
+        Assert.Equal(plantA.Id, list[0].Id);
     }
 
     private static void TryDelete(string path)

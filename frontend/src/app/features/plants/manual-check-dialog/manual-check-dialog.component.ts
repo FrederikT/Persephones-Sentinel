@@ -151,7 +151,7 @@ export class ManualCheckDialogComponent {
     moistureStatus: ['SlightlyMoist' as MoistureStatus, Validators.required],
     observedAtLocal: ['', notInFutureValidator],
     checkMethod: [
-      (this.data.recommendedCheckMethod ?? '').trim().slice(0, 200),
+      (this.data.defaultTarget === 'MossPole' ? '' : (this.data.recommendedCheckMethod ?? '')).trim().slice(0, 200),
       Validators.maxLength(200)
     ],
     notes: ['', Validators.maxLength(1000)]

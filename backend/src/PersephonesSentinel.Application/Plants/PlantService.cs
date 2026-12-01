@@ -78,9 +78,16 @@ public sealed class PlantService
                 return MapSummary(plant, nowUtc, latestCheck, latestMossCheck, recentChecks, activeSensor);
             })
             .OrderBy(p => p.IsArchived)
-            .ThenByDescending(p => p.Assessment.ContainerConflict?.HasConflict == true || p.Assessment.RecommendedAction == RecommendedActionType.HoldWatering)
-            .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.Water)
-            .ThenByDescending(p => p.Assessment.RecommendedAction == RecommendedActionType.CheckMoisture)
+            .ThenByDescending(p =>
+                p.Assessment.ContainerConflict?.HasConflict == true
+                || p.Assessment.RecommendedAction == RecommendedActionType.HoldWatering
+                || p.Assessment.MossPole?.RecommendedAction == RecommendedActionType.HoldWatering)
+            .ThenByDescending(p =>
+                p.Assessment.RecommendedAction == RecommendedActionType.Water
+                || p.Assessment.MossPole?.RecommendedAction == RecommendedActionType.Water)
+            .ThenByDescending(p =>
+                p.Assessment.RecommendedAction == RecommendedActionType.CheckMoisture
+                || p.Assessment.MossPole?.RecommendedAction == RecommendedActionType.CheckMoisture)
             .ThenBy(p => p.PrimaryLabel, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -244,17 +251,32 @@ public sealed class PlantService
             20,
             cancellationToken);
 
+        Guid[] plantIds = [plant.Id];
         var containerIds = plant.ContainerId.HasValue ? new[] { plant.ContainerId.Value } : Array.Empty<Guid>();
+
+        var latestChecks = await _manualCheckRepository.GetLatestForTargetsAsync(
+            plantIds,
+            containerIds,
+            cancellationToken);
+        var latestMossChecks = plant.HasMossPole
+            ? await _manualCheckRepository.GetLatestMossPoleForPlantsAsync(plantIds, cancellationToken)
+            : new Dictionary<Guid, ManualCheck>();
+        var recentChecksByTarget = await _manualCheckRepository.GetRecentForTargetsAsync(
+            plantIds,
+            containerIds,
+            nowUtc.AddDays(-CareTaskEvaluator.AdaptiveHistoryWindowDays),
+            cancellationToken);
         var activeSensors = await _sensorRepository.GetActiveSensorSnapshotsForTargetsAsync(
-            [plant.Id],
+            plantIds,
             containerIds,
             cancellationToken);
 
-        var latestCheck = manualChecks.FirstOrDefault(c => c.Target == CareTarget.Pot);
-        var latestMossCheck = manualChecks.FirstOrDefault(c => c.Target == CareTarget.MossPole);
+        var latestCheck = PlantEvaluationHelper.ResolveLatestManualCheck(plant, latestChecks);
+        latestMossChecks.TryGetValue(plant.Id, out var latestMossCheck);
+        var recentChecks = PlantEvaluationHelper.ResolveRecentManualChecks(plant, recentChecksByTarget);
         var activeSensor = PlantEvaluationHelper.ResolveActiveSensor(plant, activeSensors);
 
-        return MapDetail(plant, nowUtc, manualChecks, latestCheck, latestMossCheck, activeSensor);
+        return MapDetail(plant, nowUtc, manualChecks, latestCheck, latestMossCheck, recentChecks, activeSensor);
     }
 
     private async Task<SpeciesProfile?> ResolveSpeciesProfileAsync(
@@ -341,13 +363,14 @@ public sealed class PlantService
         IReadOnlyList<ManualCheck> manualChecks,
         ManualCheck? latestManualCheck,
         ManualCheck? latestMossPoleManualCheck,
+        IReadOnlyList<ManualCheck> recentManualChecks,
         ActiveSensorSnapshot? activeSensor)
     {
         var conflict = plant.Container is not null
             ? PlantCareEvaluator.EvaluateContainerConflicts(plant.Container)
             : null;
         var assessment = PlantCareEvaluator.Evaluate(
-            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, manualChecks, latestMossPoleManualCheck));
+            new PlantEvaluationContext(plant, nowUtc, conflict, latestManualCheck, activeSensor, recentManualChecks, latestMossPoleManualCheck));
 
         var careEvents = plant.CareEvents
             .OrderByDescending(e => e.OccurredAtUtc)
