@@ -75,7 +75,7 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
       @if (p.assessment.containerConflict?.hasConflict) {
         <div class="ps-error-banner" role="alert">
           <span>
-            <strong>{{ i18n.t('plants.containerConflict') }}:</strong> {{ p.assessment.containerConflict?.conflictSummary }}
+            <strong>{{ i18n.t('plants.containerConflict') }}:</strong> {{ i18n.localizeServerText(p.assessment.containerConflict?.conflictSummary) }}
           </span>
         </div>
       }
@@ -111,26 +111,26 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </div>
 
         <div class="ps-assessment-box">
-          <strong>Einschätzung ({{ p.assessment.dataBasisLabel }}):</strong>
-          <p>{{ p.assessment.recommendationReason }}</p>
+          <strong>{{ i18n.tx('Einschätzung', 'Assessment') }} ({{ i18n.localizeServerText(p.assessment.dataBasisLabel) }}):</strong>
+          <p>{{ i18n.localizeServerText(p.assessment.recommendationReason) }}</p>
           @if (p.assessment.fertilizingStatusNote) {
             <p class="ps-assessment-box__fert">
               <mat-icon aria-hidden="true">eco</mat-icon>
-              {{ p.assessment.fertilizingStatusNote }}
+              {{ i18n.localizeServerText(p.assessment.fertilizingStatusNote) }}
             </p>
           }
           <p class="ps-assessment-box__hint">
             <mat-icon aria-hidden="true">info</mat-icon>
-            {{ p.assessment.sensorSuitabilityWarning || formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
+            {{ i18n.localizeServerText(p.assessment.sensorSuitabilityWarning) || i18n.formatSensorSuitability(p.assessment.substrateSensorSuitability) }}
           </p>
           @if (p.activeSensor; as sensor) {
             <p class="ps-assessment-box__hint">
               <mat-icon aria-hidden="true">sensors</mat-icon>
-              Sensor „{{ sensor.displayName }}“: {{ formatSensorFreshness(p.assessment.sensorFreshness) }}
+              Sensor „{{ sensor.displayName }}“: {{ i18n.formatSensorFreshness(p.assessment.sensorFreshness) }}
               @if (sensor.latestMoistureMeasurement; as latest) {
-                · Rohwert {{ latest.rawValue }} {{ latest.unit }}
-                · {{ p.assessment.isSensorCalibrated ? 'kalibriert' : (latest.valueKind === 'Calibrated' ? 'geräteseitig skaliert' : 'unkalibriert') }}
-                · Stand {{ latest.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                · {{ i18n.tx('Rohwert', 'Raw value') }} {{ latest.rawValue }} {{ latest.unit }}
+                · {{ p.assessment.isSensorCalibrated ? i18n.tx('kalibriert', 'calibrated') : (latest.valueKind === 'Calibrated' ? i18n.tx('geräteseitig skaliert', 'device-scaled') : i18n.tx('unkalibriert', 'uncalibrated')) }}
+                · {{ i18n.tx('Stand', 'As of') }} {{ latest.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
               }
             </p>
           }
@@ -146,55 +146,55 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           @if (!p.isArchived) {
             <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="quickWater(p)">
               <mat-icon>water_drop</mat-icon>
-              Jetzt gegossen
+              {{ i18n.tx('Jetzt gegossen', 'Watered now') }}
             </button>
             <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openManualCheckDialog(p)">
               <mat-icon>opacity</mat-icon>
-              Feuchtigkeit prüfen
+              {{ i18n.tx('Feuchtigkeit prüfen', 'Check moisture') }}
             </button>
             <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openCareEventDialog(p)">
               <mat-icon>event_note</mat-icon>
-              Pflege / Düngen / Umtopfen
+              {{ i18n.tx('Pflege / Düngen / Umtopfen', 'Care / Fertilize / Repot') }}
             </button>
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="openWateringDialog(p)">
               <mat-icon>schedule</mat-icon>
-              Gießen mit Details
+              {{ i18n.tx('Gießen mit Details', 'Water with details') }}
             </button>
           }
 
           <button mat-stroked-button type="button" [disabled]="busy()" (click)="openOverrideDialog(p)">
             <mat-icon>tune</mat-icon>
-            Profil individuell anpassen
+            {{ i18n.tx('Profil individuell anpassen', 'Customize profile') }}
           </button>
 
           <button mat-stroked-button type="button" [disabled]="busy()" (click)="openEditDialog(p)">
             <mat-icon>edit</mat-icon>
-            Bearbeiten
+            {{ i18n.tx('Bearbeiten', 'Edit') }}
           </button>
 
           @if (p.isArchived) {
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="restorePlant(p)">
               <mat-icon>unarchive</mat-icon>
-              Wiederherstellen
+              {{ i18n.tx('Wiederherstellen', 'Restore') }}
             </button>
           } @else {
             <button mat-button type="button" [disabled]="busy()" (click)="archivePlant(p)">
               <mat-icon>archive</mat-icon>
-              Archivieren
+              {{ i18n.tx('Archivieren', 'Archive') }}
             </button>
           }
         </div>
       </section>
 
       @if (p.hasMossPole && p.assessment.mossPole; as mp) {
-        <section class="ps-detail-hero ps-card ps-mosspole-card" aria-label="Moosstab-Status">
+        <section class="ps-detail-hero ps-card ps-mosspole-card" [attr.aria-label]="i18n.tx('Moosstab-Status', 'Moss pole status')">
           <div class="ps-detail-hero__top">
             <div>
-              <h2 class="ps-mosspole-title">Moosstab</h2>
+              <h2 class="ps-mosspole-title">{{ i18n.tx('Moosstab', 'Moss pole') }}</h2>
               <p class="ps-detail-subtitle">
-                {{ formatSubstrate(mp.substrateType) }}
+                {{ i18n.formatSubstrate(mp.substrateType) }}
                 @if (mp.checkIntervalDays) {
-                  · Kontrolle alle {{ mp.checkIntervalDays }} Tage
+                  · {{ i18n.tx('Kontrolle alle', 'Check every') }} {{ mp.checkIntervalDays }} {{ i18n.tx('Tage', 'days') }}
                 }
               </p>
             </div>
@@ -205,28 +205,28 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                 [class.ps-badge--unknown]="mp.moistureStatus === 'Unknown'"
                 [class.ps-badge--check]="mp.moistureStatus === 'Dry' || mp.moistureStatus === 'TooWet'"
                 [class.ps-badge--ok]="mp.moistureStatus === 'Optimal' || mp.moistureStatus === 'Moist' || mp.moistureStatus === 'SlightlyMoist'">
-                {{ formatMoisture(mp.moistureStatus) }}
+                {{ i18n.formatMoistureStatus(mp.moistureStatus) }}
               </span>
               @if (!p.isArchived) {
                 <span
                   class="ps-badge"
                   [class.ps-badge--check]="mp.recommendedAction === 'CheckMoisture' || mp.recommendedAction === 'Water' || mp.recommendedAction === 'HoldWatering'"
                   [class.ps-badge--ok]="mp.recommendedAction === 'None'">
-                  {{ formatAction(mp.recommendedAction) }}
+                  {{ i18n.formatAction(mp.recommendedAction) }}
                 </span>
               }
             </div>
           </div>
 
           <div class="ps-assessment-box">
-            <strong>Moosstab-Einschätzung ({{ mp.dataBasisLabel }}):</strong>
-            <p>{{ mp.recommendationReason }}</p>
+            <strong>{{ i18n.tx('Moosstab-Einschätzung', 'Moss pole assessment') }} ({{ i18n.localizeServerText(mp.dataBasisLabel) }}):</strong>
+            <p>{{ i18n.localizeServerText(mp.recommendationReason) }}</p>
             <p class="ps-assessment-box__hint">
               <mat-icon aria-hidden="true">water_drop</mat-icon>
               @if (mp.lastWateredAtUtc) {
-                Moosstab zuletzt gegossen: {{ mp.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
+                {{ i18n.tx('Moosstab zuletzt gegossen:', 'Moss pole last watered:') }} {{ mp.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
               } @else {
-                Moosstab noch nicht separat gegossen
+                {{ i18n.tx('Moosstab noch nicht separat gegossen', 'Moss pole not watered separately yet') }}
               }
             </p>
           </div>
@@ -235,15 +235,15 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
             <div class="ps-detail-actions">
               <button mat-flat-button color="primary" type="button" [disabled]="busy()" (click)="quickWater(p, 'MossPole')">
                 <mat-icon>water_drop</mat-icon>
-                Moosstab gegossen
+                {{ i18n.tx('Moosstab gegossen', 'Watered moss pole') }}
               </button>
               <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openManualCheckDialog(p, 'MossPole')">
                 <mat-icon>opacity</mat-icon>
-                Moosstab prüfen
+                {{ i18n.tx('Moosstab prüfen', 'Check moss pole') }}
               </button>
               <button mat-stroked-button type="button" [disabled]="busy()" (click)="openWateringDialog(p, 'MossPole')">
                 <mat-icon>schedule</mat-icon>
-                Moosstab mit Details
+                {{ i18n.tx('Moosstab mit Details', 'Moss pole details') }}
               </button>
             </div>
           }
@@ -252,45 +252,45 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
 
       <div class="ps-detail-columns">
         <section class="ps-card ps-detail-section">
-          <h2>Stammdaten, Gefäß & Substrat</h2>
+          <h2>{{ i18n.tx('Stammdaten, Gefäß & Substrat', 'Details, Container & Substrate') }}</h2>
           <dl class="ps-meta-list">
             <div>
-              <dt>Standort</dt>
-              <dd>{{ p.locationName || 'Nicht zugeordnet' }}</dd>
+              <dt>{{ i18n.tx('Standort', 'Location') }}</dt>
+              <dd>{{ p.locationName || i18n.tx('Nicht zugeordnet', 'Unassigned') }}</dd>
             </div>
             <div>
-              <dt>Pflanzgefäß</dt>
+              <dt>{{ i18n.tx('Pflanzgefäß', 'Container') }}</dt>
               <dd>
                 @if (p.containerName) {
-                  {{ p.containerName }} (gemeinsames Gefäß – Substrat wird geteilt)
+                  {{ p.containerName }} ({{ i18n.tx('gemeinsames Gefäß – Substrat wird geteilt', 'shared container – substrate is shared') }})
                 } @else {
-                  Eigenes Gefäß
+                  {{ i18n.tx('Eigenes Gefäß', 'Own pot') }}
                 }
               </dd>
             </div>
             <div>
-              <dt>Effektives Substrat</dt>
-              <dd>{{ formatSubstrate(p.effectiveSubstrateType) }}</dd>
+              <dt>{{ i18n.tx('Effektives Substrat', 'Effective substrate') }}</dt>
+              <dd>{{ i18n.formatSubstrate(p.effectiveSubstrateType) }}</dd>
             </div>
             @if (p.effectiveSubstrateNotes) {
               <div>
-                <dt>Substratnotiz</dt>
+                <dt>{{ i18n.tx('Substratnotiz', 'Substrate notes') }}</dt>
                 <dd>{{ p.effectiveSubstrateNotes }}</dd>
               </div>
             }
             <div>
-              <dt>Zuletzt gegossen</dt>
+              <dt>{{ i18n.tx('Zuletzt gegossen', 'Last watered') }}</dt>
               <dd>
                 @if (p.assessment.lastWateredAtUtc) {
                   {{ p.assessment.lastWateredAtUtc | date:'dd.MM.yyyy, HH:mm' }}
                 } @else {
-                  Noch nicht protokolliert
+                  {{ i18n.tx('Noch nicht protokolliert', 'Not logged yet') }}
                 }
               </dd>
             </div>
             @if (p.notes) {
               <div>
-                <dt>Notizen</dt>
+                <dt>{{ i18n.tx('Notizen', 'Notes') }}</dt>
                 <dd>{{ p.notes }}</dd>
               </div>
             }
@@ -298,66 +298,66 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </section>
 
         <section class="ps-card ps-detail-section">
-          <h2>Effektives Pflegeprofil</h2>
+          <h2>{{ i18n.tx('Effektives Pflegeprofil', 'Effective Care Profile') }}</h2>
           <dl class="ps-meta-list">
             <div>
-              <dt>Feuchtigkeitspräferenz</dt>
+              <dt>{{ i18n.tx('Feuchtigkeitspräferenz', 'Moisture preference') }}</dt>
               <dd>
-                {{ formatMoisturePreference(p.assessment.effectiveProfile.moisturePreference) }}
+                {{ i18n.formatMoisturePreference(p.assessment.effectiveProfile.moisturePreference) }}
                 @if (p.assessment.effectiveProfile.isMoisturePreferenceOverridden) {
-                  <span class="ps-inline-tag">Individuell</span>
+                  <span class="ps-inline-tag">{{ i18n.tx('Individuell', 'Custom') }}</span>
                 }
               </dd>
             </div>
             <div>
-              <dt>Kontrollintervall</dt>
+              <dt>{{ i18n.tx('Kontrollintervall', 'Check interval') }}</dt>
               <dd>
                 @if (p.assessment.effectiveProfile.checkIntervalDays) {
-                  Alle {{ p.assessment.effectiveProfile.checkIntervalDays }} Tage prüfen
+                  {{ i18n.tx('Alle', 'Check every') }} {{ p.assessment.effectiveProfile.checkIntervalDays }} {{ i18n.tx('Tage prüfen', 'days') }}
                 } @else {
-                  Kein artspezifisches Intervall hinterlegt
+                  {{ i18n.tx('Kein artspezifisches Intervall hinterlegt', 'No species-specific interval configured') }}
                 }
                 @if (p.assessment.effectiveProfile.isCheckIntervalOverridden) {
-                  <span class="ps-inline-tag">Individuell</span>
+                  <span class="ps-inline-tag">{{ i18n.tx('Individuell', 'Custom') }}</span>
                 }
               </dd>
             </div>
             <div>
-              <dt>Wachstumsphase</dt>
-              <dd>{{ formatGrowthPhase(p.assessment.effectiveProfile.growthPhase) }}</dd>
+              <dt>{{ i18n.tx('Wachstumsphase', 'Growth phase') }}</dt>
+              <dd>{{ i18n.formatGrowthPhase(p.assessment.effectiveProfile.growthPhase) }}</dd>
             </div>
             @if (p.assessment.effectiveProfile.recommendedCheckMethod) {
               <div>
-                <dt>Empfohlene Kontrollmethode</dt>
+                <dt>{{ i18n.tx('Empfohlene Kontrollmethode', 'Recommended check method') }}</dt>
                 <dd>{{ p.assessment.effectiveProfile.recommendedCheckMethod }}</dd>
               </div>
             }
             @if (p.assessment.effectiveProfile.fertilizingGuidance) {
               <div>
-                <dt>Düngehinweis</dt>
+                <dt>{{ i18n.tx('Düngehinweis', 'Fertilizing guidance') }}</dt>
                 <dd>{{ p.assessment.effectiveProfile.fertilizingGuidance }}</dd>
               </div>
             }
             @if (p.assessment.effectiveProfile.seasonalGrowthNotes) {
               <div>
-                <dt>Saison & Wachstum</dt>
+                <dt>{{ i18n.tx('Saison & Wachstum', 'Season & growth') }}</dt>
                 <dd>{{ p.assessment.effectiveProfile.seasonalGrowthNotes }}</dd>
               </div>
             }
             @if (p.assessment.effectiveProfile.profileDataSource) {
               <div>
-                <dt>Datenherkunft</dt>
+                <dt>{{ i18n.tx('Datenherkunft', 'Data source') }}</dt>
                 <dd>
                   {{ p.assessment.effectiveProfile.profileDataSource }}
                   @if (p.assessment.effectiveProfile.profileSourceUpdatedAtUtc) {
-                    · Stand {{ p.assessment.effectiveProfile.profileSourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
+                    · {{ i18n.tx('Stand', 'Updated') }} {{ p.assessment.effectiveProfile.profileSourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
                   }
                 </dd>
               </div>
             }
             @if (p.assessment.effectiveProfile.profileUncertaintyNotes) {
               <div>
-                <dt>Unsicherheit / Hinweise</dt>
+                <dt>{{ i18n.tx('Unsicherheit / Hinweise', 'Uncertainty / Notes') }}</dt>
                 <dd>{{ p.assessment.effectiveProfile.profileUncertaintyNotes }}</dd>
               </div>
             }
@@ -365,19 +365,19 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </section>
 
         <section class="ps-card ps-detail-section">
-          <h2>Manuelle Feuchtigkeitskontrollen ({{ p.manualChecks.length }})</h2>
+          <h2>{{ i18n.tx('Manuelle Feuchtigkeitskontrollen', 'Manual Moisture Checks') }} ({{ p.manualChecks.length }})</h2>
 
           @if (p.manualChecks.length === 0) {
-            <p class="ps-empty-history">Noch keine manuellen Feuchtigkeitskontrollen dokumentiert.</p>
+            <p class="ps-empty-history">{{ i18n.tx('Noch keine manuellen Feuchtigkeitskontrollen dokumentiert.', 'No manual moisture checks logged yet.') }}</p>
           } @else {
             <ul class="ps-history-list">
               @for (check of p.manualChecks; track check.id) {
                 <li class="ps-history-item">
                   <div class="ps-history-item__head">
                     <strong>
-                      {{ formatMoisture(check.moistureStatus) }}
+                      {{ i18n.formatMoistureStatus(check.moistureStatus) }}
                       @if (check.target === 'MossPole') {
-                        <span class="ps-inline-tag">{{ formatCareTarget(check.target) }}</span>
+                        <span class="ps-inline-tag">{{ i18n.formatCareTarget(check.target) }}</span>
                       }
                     </strong>
                     <span>{{ check.observedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
@@ -395,22 +395,22 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </section>
 
         <section class="ps-card ps-detail-section">
-          <h2>Pflegehistorie ({{ p.careEvents.length }})</h2>
+          <h2>{{ i18n.tx('Pflegehistorie', 'Care History') }} ({{ p.careEvents.length }})</h2>
 
           @if (p.careEvents.length === 0) {
-            <p class="ps-empty-history">Noch keine Pflegeereignisse dokumentiert.</p>
+            <p class="ps-empty-history">{{ i18n.tx('Noch keine Pflegeereignisse dokumentiert.', 'No care events logged yet.') }}</p>
           } @else {
             <ul class="ps-history-list">
               @for (event of p.careEvents; track event.id) {
                 <li class="ps-history-item" [class.ps-history-item--cancelled]="event.isCancelled">
                   <div class="ps-history-item__head">
                     <strong>
-                      {{ formatCareEventType(event.eventType, event.customEventLabel) }}
+                      {{ i18n.formatCareEventType(event.eventType, event.customEventLabel) }}
                       @if (event.target === 'MossPole') {
-                        <span class="ps-inline-tag">{{ formatCareTarget(event.target) }}</span>
+                        <span class="ps-inline-tag">{{ i18n.formatCareTarget(event.target) }}</span>
                       }
                       @if (event.isCancelled) {
-                        <span class="ps-badge ps-badge--archived">Storniert</span>
+                        <span class="ps-badge ps-badge--archived">{{ i18n.tx('Storniert', 'Cancelled') }}</span>
                       }
                     </strong>
                     <span>{{ event.occurredAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
@@ -420,12 +420,12 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                   }
                   @if (event.fertilizerName || event.dosageText) {
                     <span class="ps-history-item__amount">
-                      {{ event.fertilizerName || 'Dünger' }}{{ event.dosageText ? ' · ' + event.dosageText : '' }}
+                      {{ event.fertilizerName || i18n.tx('Dünger', 'Fertilizer') }}{{ event.dosageText ? ' · ' + event.dosageText : '' }}
                     </span>
                   }
                   @if (event.eventType === 'Repotting' && event.repottingPreFertilized) {
                     <span class="ps-history-item__amount">
-                      Vorgedüngtes Substrat{{ event.preFertilizedDurationWeeks ? ' (' + event.preFertilizedDurationWeeks + ' Wo.)' : '' }}
+                      {{ i18n.tx('Vorgedüngtes Substrat', 'Pre-fertilized substrate') }}{{ event.preFertilizedDurationWeeks ? ' (' + event.preFertilizedDurationWeeks + (i18n.isEnglish() ? ' wks' : ' Wo.') + ')' : '' }}
                     </span>
                   }
                   @if (event.notes) {
@@ -434,10 +434,10 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                   @if (!event.isCancelled) {
                     <div class="ps-history-item__actions">
                       <button mat-button type="button" [disabled]="busy()" (click)="openCareEventDialog(p, event)">
-                        Korrigieren
+                        {{ i18n.tx('Korrigieren', 'Edit') }}
                       </button>
                       <button mat-button type="button" [disabled]="busy()" (click)="cancelEvent(event)">
-                        Stornieren
+                        {{ i18n.tx('Stornieren', 'Cancel') }}
                       </button>
                     </div>
                   }
@@ -450,22 +450,22 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         <section class="ps-card ps-detail-section ps-photo-gallery-section">
           <div class="ps-section-head">
             <div>
-              <h2>Fotogalerie ({{ photos().length }})</h2>
+              <h2>{{ i18n.tx('Fotogalerie', 'Photo Gallery') }} ({{ photos().length }})</h2>
               @if (photoStorageSummary(); as storage) {
                 <p class="ps-photo-storage-hint">
-                  Gesamter Fotospeicher: {{ formatBytes(storage.totalBytes) }} ({{ storage.totalPhotoCount }} Fotos, Limit {{ storage.maxUploadSizeMb }} MB/Foto)
+                  {{ i18n.tx('Gesamter Fotospeicher:', 'Total photo storage:') }} {{ formatBytes(storage.totalBytes) }} ({{ storage.totalPhotoCount }} {{ i18n.tx('Fotos, Limit', 'photos, limit') }} {{ storage.maxUploadSizeMb }} MB/{{ i18n.tx('Foto', 'photo') }})
                 </p>
               }
             </div>
             <div class="ps-section-head__actions">
               <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p)">
                 <mat-icon>add_a_photo</mat-icon>
-                Foto hochladen
+                {{ i18n.tx('Foto hochladen', 'Upload photo') }}
               </button>
               @if (photos().length >= 2) {
                 <button mat-stroked-button type="button" [disabled]="busy()" (click)="openPhotoCompareDialog(p)">
                   <mat-icon>compare</mat-icon>
-                  Vorher-Nachher
+                  {{ i18n.tx('Vorher-Nachher', 'Before & After') }}
                 </button>
               }
             </div>
@@ -474,13 +474,13 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
           @if (photosError()) {
             <div class="ps-error-banner" role="alert">
               <span>{{ photosError() }}</span>
-              <button mat-stroked-button type="button" (click)="loadPhotos()">Erneut laden</button>
+              <button mat-stroked-button type="button" (click)="loadPhotos()">{{ i18n.tx('Erneut laden', 'Reload') }}</button>
             </div>
           } @else if (photosLoading()) {
-            <p class="ps-empty-history">Fotos werden geladen…</p>
+            <p class="ps-empty-history">{{ i18n.tx('Fotos werden geladen…', 'Loading photos…') }}</p>
           } @else if (photos().length === 0) {
             <p class="ps-empty-history">
-              Noch keine Fotos gespeichert. Lade das erste Foto hoch, um Wachstum und Pflegezustand chronologisch zu dokumentieren.
+              {{ i18n.tx('Noch keine Fotos gespeichert. Lade das erste Foto hoch, um Wachstum und Pflegezustand chronologisch zu dokumentieren.', 'No photos saved yet. Upload the first photo to chronologically document growth and condition.') }}
             </p>
           } @else {
             <div class="ps-photo-grid">
@@ -489,7 +489,7 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                   <a [href]="photo.originalUrl" target="_blank" rel="noopener noreferrer" class="ps-photo-card__link">
                     <img
                       [src]="photo.thumbnailUrl"
-                      [alt]="'Foto von ' + p.primaryLabel + ' vom ' + photo.capturedAtUtc"
+                      [alt]="p.primaryLabel + ' – ' + photo.capturedAtUtc"
                       loading="lazy" />
                   </a>
                   <figcaption class="ps-photo-card__caption">
@@ -508,8 +508,8 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
                     }
                     <div class="ps-photo-card__actions">
                       <a mat-button [href]="photo.originalUrl" target="_blank" rel="noopener noreferrer">Original</a>
-                      <button mat-button type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p, photo)">Bearbeiten</button>
-                      <button mat-button type="button" [disabled]="busy()" (click)="deletePhoto(photo)">Löschen</button>
+                      <button mat-button type="button" [disabled]="busy()" (click)="openPhotoUploadDialog(p, photo)">{{ i18n.tx('Bearbeiten', 'Edit') }}</button>
+                      <button mat-button type="button" [disabled]="busy()" (click)="deletePhoto(photo)">{{ i18n.tx('Löschen', 'Delete') }}</button>
                     </div>
                   </figcaption>
                 </figure>
@@ -519,17 +519,17 @@ import { WateringDialogComponent } from '../watering-dialog/watering-dialog.comp
         </section>
 
         <section class="ps-card ps-detail-section">
-          <h2>Standorthistorie ({{ p.locationHistory.length }})</h2>
+          <h2>{{ i18n.tx('Standorthistorie', 'Location History') }} ({{ p.locationHistory.length }})</h2>
 
           @if (p.locationHistory.length === 0) {
-            <p class="ps-empty-history">Noch kein Standortwechsel dokumentiert.</p>
+            <p class="ps-empty-history">{{ i18n.tx('Noch kein Standortwechsel dokumentiert.', 'No location changes recorded yet.') }}</p>
           } @else {
             <ul class="ps-history-list">
               @for (entry of p.locationHistory; track entry.id) {
                 <li class="ps-history-item">
                   <div class="ps-history-item__head">
                     <strong>
-                      {{ entry.previousLocationName || 'Kein Standort' }} → {{ entry.newLocationName || 'Kein Standort' }}
+                      {{ entry.previousLocationName || i18n.tx('Kein Standort', 'No location') }} → {{ entry.newLocationName || i18n.tx('Kein Standort', 'No location') }}
                     </strong>
                     <span>{{ entry.changedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</span>
                   </div>

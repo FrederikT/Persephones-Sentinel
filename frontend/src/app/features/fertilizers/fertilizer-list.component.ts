@@ -39,57 +39,57 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       </div>
       <button mat-flat-button color="primary" type="button" (click)="showForm.set(!showForm())">
         <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
-        {{ showForm() ? 'Formular schließen' : 'Dünger anlegen' }}
+        {{ showForm() ? i18n.tx('Formular schließen', 'Close form') : i18n.tx('Dünger anlegen', 'Add fertilizer') }}
       </button>
     </section>
 
     @if (showForm()) {
       <section class="ps-card ps-form-card">
-        <h2>Neuer Dünger</h2>
+        <h2>{{ i18n.tx('Neuer Dünger', 'New fertilizer') }}</h2>
         <form [formGroup]="form" (ngSubmit)="createFertilizer()" class="ps-fert-form">
           <mat-form-field appearance="outline">
             <mat-label>Name</mat-label>
-            <input matInput formControlName="name" placeholder="z. B. Bio-Grünpflanzendünger" maxlength="120" />
+            <input matInput formControlName="name" [placeholder]="i18n.tx('z. B. Bio-Grünpflanzendünger', 'e.g. Organic houseplant fertilizer')" maxlength="120" />
             @if (form.controls.name.touched && form.controls.name.hasError('required')) {
-              <mat-error>Bitte gib einen Namen an.</mat-error>
+              <mat-error>{{ i18n.tx('Bitte gib einen Namen an.', 'Please enter a name.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Düngertyp</mat-label>
+            <mat-label>{{ i18n.tx('Düngertyp', 'Fertilizer type') }}</mat-label>
             <mat-select formControlName="type">
-              @for (opt of typeOptions; track opt.value) {
+              @for (opt of i18n.fertilizerTypeOptions(); track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>NPK-Verhältnis (optional)</mat-label>
-            <input matInput formControlName="npkRatio" placeholder="z. B. 7-3-6" maxlength="32" />
+            <mat-label>{{ i18n.tx('NPK-Verhältnis (optional)', 'NPK ratio (optional)') }}</mat-label>
+            <input matInput formControlName="npkRatio" [placeholder]="i18n.tx('z. B. 7-3-6', 'e.g. 7-3-6')" maxlength="32" />
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Wirkungsdauer in Tagen (optional, 1–365)</mat-label>
-            <input matInput type="number" step="1" min="1" max="365" formControlName="effectDurationDays" placeholder="z. B. 14 oder 60" />
+            <mat-label>{{ i18n.tx('Wirkungsdauer in Tagen (optional, 1–365)', 'Effect duration in days (optional, 1–365)') }}</mat-label>
+            <input matInput type="number" step="1" min="1" max="365" formControlName="effectDurationDays" [placeholder]="i18n.tx('z. B. 14 oder 60', 'e.g. 14 or 60')" />
             @if (form.controls.effectDurationDays.touched && form.controls.effectDurationDays.invalid) {
-              <mat-error>Bitte eine ganze Zahl zwischen 1 und 365 eingeben.</mat-error>
+              <mat-error>{{ i18n.tx('Bitte eine ganze Zahl zwischen 1 und 365 eingeben.', 'Enter a whole number between 1 and 365.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="ps-fert-form__full">
-            <mat-label>Dosierungshinweis (optional)</mat-label>
-            <input matInput formControlName="dosageGuidance" placeholder="z. B. 5 ml auf 1 L Gießwasser" maxlength="500" />
+            <mat-label>{{ i18n.tx('Dosierungshinweis (optional)', 'Dosage guidance (optional)') }}</mat-label>
+            <input matInput formControlName="dosageGuidance" [placeholder]="i18n.tx('z. B. 5 ml auf 1 L Gießwasser', 'e.g. 5 ml per 1 L water')" maxlength="500" />
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="ps-fert-form__full">
-            <mat-label>Notizen (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Notizen (optional)', 'Notes (optional)') }}</mat-label>
             <textarea matInput formControlName="notes" rows="2" maxlength="2000"></textarea>
           </mat-form-field>
 
           <div class="ps-fert-form__full">
             <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || submitting()">
-              {{ submitting() ? 'Speichert…' : 'Dünger speichern' }}
+              {{ submitting() ? i18n.tx('Speichert…', 'Saving…') : i18n.tx('Dünger speichern', 'Save fertilizer') }}
             </button>
           </div>
         </form>
@@ -99,18 +99,18 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button mat-stroked-button type="button" (click)="loadFertilizers()">Erneut versuchen</button>
+        <button mat-stroked-button type="button" (click)="loadFertilizers()">{{ i18n.tx('Erneut versuchen', 'Try again') }}</button>
       </div>
     }
 
     @if (loading()) {
       <div class="ps-state-box">
         <mat-spinner diameter="36" />
-        <p>Düngerbibliothek wird geladen…</p>
+        <p>{{ i18n.tx('Düngerbibliothek wird geladen…', 'Loading fertilizer library…') }}</p>
       </div>
     } @else if (!errorMessage() && fertilizers().length === 0) {
       <div class="ps-card ps-empty-box">
-        <p>Noch keine Dünger angelegt. Du kannst Düngungen trotzdem jederzeit auch ohne Düngerbibliothek erfassen.</p>
+        <p>{{ i18n.tx('Noch keine Dünger angelegt. Du kannst Düngungen trotzdem jederzeit auch ohne Düngerbibliothek erfassen.', 'No fertilizers added yet. You can still log fertilizing events without a library entry.') }}</p>
       </div>
     } @else if (fertilizers().length > 0) {
       <div class="ps-fert-grid">
@@ -118,7 +118,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
           <article class="ps-card ps-fert-card">
             <div class="ps-fert-card__head">
               <h2>{{ fert.name }}</h2>
-              <span class="ps-badge ps-badge--unknown">{{ formatType(fert.type) }}</span>
+              <span class="ps-badge ps-badge--unknown">{{ i18n.formatFertilizerType(fert.type) }}</span>
             </div>
             <dl class="ps-fert-meta">
               @if (fert.npkRatio) {
@@ -129,19 +129,19 @@ import { PlantApiService } from '../../core/services/plant-api.service';
               }
               @if (fert.effectDurationDays) {
                 <div>
-                  <dt>Wirkungsdauer</dt>
-                  <dd>ca. {{ fert.effectDurationDays }} Tage</dd>
+                  <dt>{{ i18n.tx('Wirkungsdauer', 'Effect duration') }}</dt>
+                  <dd>{{ i18n.isEnglish() ? 'approx. ' + fert.effectDurationDays + ' days' : 'ca. ' + fert.effectDurationDays + ' Tage' }}</dd>
                 </div>
               }
               @if (fert.dosageGuidance) {
                 <div>
-                  <dt>Dosierungshinweis</dt>
+                  <dt>{{ i18n.tx('Dosierungshinweis', 'Dosage guidance') }}</dt>
                   <dd>{{ fert.dosageGuidance }}</dd>
                 </div>
               }
               @if (fert.notes) {
                 <div>
-                  <dt>Notizen</dt>
+                  <dt>{{ i18n.tx('Notizen', 'Notes') }}</dt>
                   <dd>{{ fert.notes }}</dd>
                 </div>
               }

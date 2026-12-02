@@ -82,7 +82,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                     @if (task.locationName) {
                       <span class="ps-muted ps-small"> · {{ task.locationName }}</span>
                     }
-                    <div class="ps-task-card__title">{{ task.title }}</div>
+                    <div class="ps-task-card__title">{{ i18n.localizeServerText(task.title) }}</div>
                   </div>
                   <span
                     class="ps-badge"
@@ -94,9 +94,9 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                 </div>
 
                 <p class="ps-task-card__reason">
-                  <strong>{{ task.dataBasisLabel }}:</strong> {{ task.reason }}
+                  <strong>{{ i18n.localizeServerText(task.dataBasisLabel) }}:</strong> {{ i18n.localizeServerText(task.reason) }}
                 </p>
-                <p class="ps-muted ps-small">{{ task.resolvingActionHint }}</p>
+                <p class="ps-muted ps-small">{{ i18n.localizeServerText(task.resolvingActionHint) }}</p>
 
                 <div class="ps-task-card__actions">
                   <a mat-stroked-button [routerLink]="['/plants', task.plantId]">{{ i18n.t('tasks.goToPlant') }}</a>
@@ -129,16 +129,16 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       <div class="ps-side-col">
         <section class="ps-card ps-section">
           <div class="ps-section-head">
-            <h2>Benachrichtigungen ({{ notifications().length }})</h2>
+            <h2>{{ i18n.tx('Benachrichtigungen', 'Notifications') }} ({{ notifications().length }})</h2>
             @if (notifications().length > 0) {
               <button mat-button type="button" [disabled]="busy()" (click)="markAllRead()">
-                Alle gelesen
+                {{ i18n.tx('Alle gelesen', 'Mark all read') }}
               </button>
             }
           </div>
 
           @if (notifications().length === 0) {
-            <p class="ps-muted ps-small">Noch keine Benachrichtigungen vorhanden.</p>
+            <p class="ps-muted ps-small">{{ i18n.tx('Noch keine Benachrichtigungen vorhanden.', 'No notifications yet.') }}</p>
           } @else {
             <ul class="ps-notif-list">
               @for (n of notifications(); track n.id) {
@@ -149,11 +149,11 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                   </div>
                   <p class="ps-notif-item__msg">{{ n.message }}</p>
                   @if (n.deliveryError) {
-                    <p class="ps-inline-error">Webhook-Hinweis: {{ n.deliveryError }}</p>
+                    <p class="ps-inline-error">{{ i18n.tx('Webhook-Hinweis:', 'Webhook notice:') }} {{ n.deliveryError }}</p>
                   }
                   @if (!n.isRead) {
                     <button mat-button type="button" [disabled]="busy()" (click)="markRead(n.id)">
-                      Als gelesen markieren
+                      {{ i18n.tx('Als gelesen markieren', 'Mark as read') }}
                     </button>
                   }
                 </li>
@@ -163,58 +163,58 @@ import { PlantApiService } from '../../core/services/plant-api.service';
         </section>
 
         <section class="ps-card ps-section">
-          <h2>Benachrichtigungseinstellungen</h2>
+          <h2>{{ i18n.tx('Benachrichtigungseinstellungen', 'Notification Settings') }}</h2>
           <form [formGroup]="prefForm" (ngSubmit)="savePreferences()" class="ps-pref-form">
             <mat-checkbox formControlName="dailySummaryEnabled">
-              Tägliche Pflegezusammenfassung aktivieren
+              {{ i18n.tx('Tägliche Pflegezusammenfassung aktivieren', 'Enable daily care summary') }}
             </mat-checkbox>
 
             <div class="ps-two-col">
               <mat-form-field appearance="outline">
-                <mat-label>Uhrzeit (0–23 Uhr)</mat-label>
+                <mat-label>{{ i18n.tx('Uhrzeit (0–23 Uhr)', 'Hour (0–23)') }}</mat-label>
                 <input matInput type="number" step="1" min="0" max="23" formControlName="dailySummaryHourLocal" />
                 @if (prefForm.controls.dailySummaryHourLocal.invalid) {
-                  <mat-error>Ganze Zahl zwischen 0 und 23 erforderlich.</mat-error>
+                  <mat-error>{{ i18n.tx('Ganze Zahl zwischen 0 und 23 erforderlich.', 'Whole number between 0 and 23 required.') }}</mat-error>
                 }
               </mat-form-field>
 
               <mat-form-field appearance="outline">
-                <mat-label>Zeitzone (IANA / System)</mat-label>
-                <input matInput formControlName="timeZoneId" placeholder="z. B. UTC oder Europe/Berlin" />
+                <mat-label>{{ i18n.tx('Zeitzone (IANA / System)', 'Time zone (IANA / System)') }}</mat-label>
+                <input matInput formControlName="timeZoneId" [placeholder]="i18n.tx('z. B. UTC oder Europe/Berlin', 'e.g. UTC or Europe/Berlin')" />
                 @if (prefForm.controls.timeZoneId.invalid) {
-                  <mat-error>Bitte eine gültige Zeitzonen-ID angeben.</mat-error>
+                  <mat-error>{{ i18n.tx('Bitte eine gültige Zeitzonen-ID angeben.', 'Please enter a valid time zone ID.') }}</mat-error>
                 }
               </mat-form-field>
             </div>
 
             <mat-checkbox formControlName="criticalAlertsEnabled">
-              Kritische Sofortmeldungen aktivieren (optional, Opt-in)
+              {{ i18n.tx('Kritische Sofortmeldungen aktivieren (optional, Opt-in)', 'Enable critical immediate alerts (optional, opt-in)') }}
             </mat-checkbox>
 
             <mat-form-field appearance="outline">
-              <mat-label>Mindestabstand gegen Meldungsschleifen (Std., 1–168)</mat-label>
+              <mat-label>{{ i18n.tx('Mindestabstand gegen Meldungsschleifen (Std., 1–168)', 'Minimum repeat interval (hours, 1–168)') }}</mat-label>
               <input matInput type="number" step="1" min="1" max="168" formControlName="minRepeatIntervalHours" />
               @if (prefForm.controls.minRepeatIntervalHours.invalid) {
-                <mat-error>Ganze Zahl zwischen 1 und 168 erforderlich.</mat-error>
+                <mat-error>{{ i18n.tx('Ganze Zahl zwischen 1 und 168 erforderlich.', 'Whole number between 1 and 168 required.') }}</mat-error>
               }
             </mat-form-field>
 
             <mat-checkbox formControlName="webhookEnabled">
-              Optionalen Webhook-Kanal nutzen (z. B. ntfy / Gotify)
+              {{ i18n.tx('Optionalen Webhook-Kanal nutzen (z. B. ntfy / Gotify)', 'Use optional webhook channel (e.g. ntfy / Gotify)') }}
             </mat-checkbox>
 
             @if (prefForm.controls.webhookEnabled.value) {
               <mat-form-field appearance="outline">
-                <mat-label>Webhook-URL (https:// oder lokales http://)</mat-label>
+                <mat-label>{{ i18n.tx('Webhook-URL (https:// oder lokales http://)', 'Webhook URL (https:// or local http://)') }}</mat-label>
                 <input matInput formControlName="webhookUrl" placeholder="https://notify.example.local/sentinel" />
               </mat-form-field>
               @if (prefForm.hasError('webhookUrlRequired')) {
-                <p class="ps-inline-error" role="alert">Bei aktiviertem Webhook ist eine gültige HTTP(S)-URL erforderlich.</p>
+                <p class="ps-inline-error" role="alert">{{ i18n.tx('Bei aktiviertem Webhook ist eine gültige HTTP(S)-URL erforderlich.', 'A valid HTTP(S) URL is required when webhooks are enabled.') }}</p>
               }
             }
 
             <button mat-flat-button color="primary" type="submit" [disabled]="prefForm.invalid || busy()">
-              Einstellungen speichern
+              {{ i18n.tx('Einstellungen speichern', 'Save settings') }}
             </button>
           </form>
         </section>

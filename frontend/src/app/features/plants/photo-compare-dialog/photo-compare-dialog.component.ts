@@ -6,6 +6,7 @@ import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { PlantPhoto } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 
 export interface PhotoCompareDialogData {
   plantLabel: string;
@@ -24,17 +25,17 @@ export interface PhotoCompareDialogData {
     MatButtonModule
   ],
   template: `
-    <h2 mat-dialog-title>Vorher-Nachher-Vergleich – {{ data.plantLabel }}</h2>
+    <h2 mat-dialog-title>{{ i18n.tx('Vorher-Nachher-Vergleich', 'Before & After Comparison') }} – {{ data.plantLabel }}</h2>
 
     <mat-dialog-content class="ps-compare-content">
       <p class="ps-compare-intro">
-        Wähle zwei beliebige Fotos aus der chronologischen Galerie zum direkten visuellen Vergleich aus.
+        {{ i18n.tx('Wähle zwei beliebige Fotos aus der chronologischen Galerie zum direkten visuellen Vergleich aus.', 'Select any two photos from the chronological gallery for side-by-side comparison.') }}
       </p>
 
       <div class="ps-compare-grid">
         <div class="ps-compare-pane">
           <mat-form-field appearance="outline" class="ps-full-width">
-            <mat-label>Vorher (Foto A)</mat-label>
+            <mat-label>{{ i18n.tx('Vorher (Foto A)', 'Before (Photo A)') }}</mat-label>
             <mat-select [ngModel]="leftPhotoId()" (ngModelChange)="leftPhotoId.set($event)">
               @for (p of data.photos; track p.id) {
                 <mat-option [value]="p.id">
@@ -46,9 +47,9 @@ export interface PhotoCompareDialogData {
 
           @if (leftPhoto(); as lp) {
             <figure class="ps-compare-figure">
-              <img [src]="lp.originalUrl" [alt]="'Vorher-Foto vom ' + lp.capturedAtUtc" />
+              <img [src]="lp.originalUrl" [alt]="lp.capturedAtUtc" />
               <figcaption>
-                <strong>Aufnahme: {{ lp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                <strong>{{ i18n.tx('Aufnahme:', 'Captured:') }} {{ lp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
                 <div class="ps-compare-meta">
                   Upload: {{ lp.uploadedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
                   @if (lp.widthPx && lp.heightPx) {
@@ -65,7 +66,7 @@ export interface PhotoCompareDialogData {
 
         <div class="ps-compare-pane">
           <mat-form-field appearance="outline" class="ps-full-width">
-            <mat-label>Nachher (Foto B)</mat-label>
+            <mat-label>{{ i18n.tx('Nachher (Foto B)', 'After (Photo B)') }}</mat-label>
             <mat-select [ngModel]="rightPhotoId()" (ngModelChange)="rightPhotoId.set($event)">
               @for (p of data.photos; track p.id) {
                 <mat-option [value]="p.id">
@@ -77,9 +78,9 @@ export interface PhotoCompareDialogData {
 
           @if (rightPhoto(); as rp) {
             <figure class="ps-compare-figure">
-              <img [src]="rp.originalUrl" [alt]="'Nachher-Foto vom ' + rp.capturedAtUtc" />
+              <img [src]="rp.originalUrl" [alt]="rp.capturedAtUtc" />
               <figcaption>
-                <strong>Aufnahme: {{ rp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
+                <strong>{{ i18n.tx('Aufnahme:', 'Captured:') }} {{ rp.capturedAtUtc | date:'dd.MM.yyyy, HH:mm' }}</strong>
                 <div class="ps-compare-meta">
                   Upload: {{ rp.uploadedAtUtc | date:'dd.MM.yyyy, HH:mm' }}
                   @if (rp.widthPx && rp.heightPx) {
@@ -97,7 +98,7 @@ export interface PhotoCompareDialogData {
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      <button mat-flat-button color="primary" type="button" mat-dialog-close>Schließen</button>
+      <button mat-flat-button color="primary" type="button" mat-dialog-close>{{ i18n.tx('Schließen', 'Close') }}</button>
     </mat-dialog-actions>
   `,
   styles: [`
@@ -157,6 +158,7 @@ export interface PhotoCompareDialogData {
 })
 export class PhotoCompareDialogComponent {
   readonly data = inject<PhotoCompareDialogData>(MAT_DIALOG_DATA);
+  readonly i18n = inject(I18nService);
 
   // Default: oldest on left ("Vorher"), newest on right ("Nachher")
   readonly leftPhotoId = signal<string>(

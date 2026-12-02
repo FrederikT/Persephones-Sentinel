@@ -33,4 +33,18 @@ describe('I18nService', () => {
     i18n.toggle();
     expect(i18n.t('plants.selectedCount', { count: 3 })).toBe('3 plants selected');
   });
+
+  it('localizes dynamic backend evaluation and task texts when switched to English', () => {
+    const i18n = new I18nService();
+    expect(i18n.localizeServerText('Sensorlos · Pflegehistorie')).toBe('Sensorlos · Pflegehistorie');
+
+    i18n.setLanguage('en');
+    expect(i18n.localizeServerText('Sensorlos · Pflegehistorie')).toBe('Sensor-free · Care history');
+    expect(
+      i18n.localizeServerText('Letztes Gießen vor 9 Tagen (Prüfintervall: 8 Tage) – bitte Feuchte prüfen.')
+    ).toBe('Last watered 9 days ago (check interval: 8 days) — please check moisture.');
+    expect(i18n.localizeServerText('Sensor (Efeutute-Sensor (Demo), kalibriert)')).toBe(
+      'Sensor (Efeutute-Sensor (Demo), calibrated)'
+    );
+  });
 });

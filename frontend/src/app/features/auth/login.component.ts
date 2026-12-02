@@ -6,6 +6,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { Router } from '@angular/router';
 import { AuthStatus } from '../../core/models/plant.models';
+import { I18nService } from '../../core/services/i18n.service';
 import { PlantApiService } from '../../core/services/plant-api.service';
 
 @Component({
@@ -21,12 +22,12 @@ import { PlantApiService } from '../../core/services/plant-api.service';
   template: `
     <section class="ps-auth-wrap">
       <div class="ps-card ps-auth-card">
-        <h1>{{ isSetupMode() ? 'Administrator einrichten' : 'Anmeldung' }}</h1>
+        <h1>{{ isSetupMode() ? i18n.tx('Administrator einrichten', 'Set up administrator') : i18n.tx('Anmeldung', 'Sign in') }}</h1>
         <p class="ps-auth-sub">
           @if (isSetupMode()) {
-            Erstelle das erste Benutzerkonto für Persephone's Sentinel (Passwort mind. 10 Zeichen).
+            {{ i18n.tx("Erstelle das erste Benutzerkonto für Persephone's Sentinel (Passwort mind. 10 Zeichen).", "Create the initial user account for Persephone's Sentinel (password min. 10 characters).") }}
           } @else {
-            Melde dich an, um auf deine Pflanzen und Pflegehistorie zuzugreifen.
+            {{ i18n.tx('Melde dich an, um auf deine Pflanzen und Pflegehistorie zuzugreifen.', 'Sign in to access your plants and care history.') }}
           }
         </p>
 
@@ -36,26 +37,26 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
         <form [formGroup]="form" (ngSubmit)="submit()" class="ps-auth-form">
           <mat-form-field appearance="outline">
-            <mat-label>Benutzername</mat-label>
+            <mat-label>{{ i18n.tx('Benutzername', 'Username') }}</mat-label>
             <input matInput formControlName="username" autocomplete="username" required />
           </mat-form-field>
 
           @if (isSetupMode()) {
             <mat-form-field appearance="outline">
-              <mat-label>Anzeigename (optional)</mat-label>
+              <mat-label>{{ i18n.tx('Anzeigename (optional)', 'Display name (optional)') }}</mat-label>
               <input matInput formControlName="displayName" />
             </mat-form-field>
 
             @if (status()?.requiresSetupToken) {
               <mat-form-field appearance="outline">
-                <mat-label>Setup-Token (X-Setup-Token)</mat-label>
+                <mat-label>{{ i18n.tx('Setup-Token (X-Setup-Token)', 'Setup token (X-Setup-Token)') }}</mat-label>
                 <input matInput type="password" formControlName="setupToken" required />
               </mat-form-field>
             }
           }
 
           <mat-form-field appearance="outline">
-            <mat-label>Passwort</mat-label>
+            <mat-label>{{ i18n.tx('Passwort', 'Password') }}</mat-label>
             <input
               matInput
               type="password"
@@ -63,13 +64,13 @@ import { PlantApiService } from '../../core/services/plant-api.service';
               [attr.autocomplete]="isSetupMode() ? 'new-password' : 'current-password'"
               required />
             @if (isSetupMode() && form.controls.password.invalid && form.controls.password.touched) {
-              <mat-error>Mindestens 10 Zeichen erforderlich.</mat-error>
+              <mat-error>{{ i18n.tx('Mindestens 10 Zeichen erforderlich.', 'At least 10 characters required.') }}</mat-error>
             }
           </mat-form-field>
 
           <button mat-flat-button color="primary" type="submit" [disabled]="busy() || form.invalid">
             <mat-icon>{{ isSetupMode() ? 'person_add' : 'login' }}</mat-icon>
-            {{ isSetupMode() ? 'Konto anlegen & anmelden' : 'Anmelden' }}
+            {{ isSetupMode() ? i18n.tx('Konto anlegen & anmelden', 'Create account & sign in') : i18n.tx('Anmelden', 'Sign in') }}
           </button>
         </form>
       </div>
@@ -110,6 +111,7 @@ export class LoginComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(PlantApiService);
   private readonly router = inject(Router);
+  readonly i18n = inject(I18nService);
 
   readonly status = signal<AuthStatus | null>(null);
   readonly busy = signal<boolean>(false);

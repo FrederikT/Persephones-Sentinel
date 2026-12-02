@@ -10,9 +10,9 @@ import { MatSelectModule } from '@angular/material/select';
 import {
   CareEvent,
   PlantPhoto,
-  formatBytes,
-  formatCareEventTypeLabel
+  formatBytes
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 
 export interface PhotoUploadDialogData {
   plantLabel: string;
@@ -75,7 +75,7 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
   ],
   template: `
     <h2 mat-dialog-title>
-      {{ isEdit ? 'Foto-Metadaten bearbeiten' : 'Foto hochladen' }} – {{ data.plantLabel }}
+      {{ isEdit ? i18n.tx('Foto-Metadaten bearbeiten', 'Edit photo metadata') : i18n.tx('Foto hochladen', 'Upload photo') }} – {{ data.plantLabel }}
     </h2>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
@@ -90,47 +90,47 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
               (change)="onFileSelected($event)" />
             <button mat-stroked-button color="primary" type="button" (click)="fileInput.click()">
               <mat-icon>add_a_photo</mat-icon>
-              Bilddatei auswählen (JPEG, PNG, WebP)
+              {{ i18n.tx('Bilddatei auswählen (JPEG, PNG, WebP)', 'Select image (JPEG, PNG, WebP)') }}
             </button>
 
             @if (selectedFile(); as file) {
               <span class="ps-file-meta">{{ file.name }} ({{ formatBytes(file.size) }})</span>
             } @else if (data.maxUploadSizeMb) {
-              <span class="ps-file-meta">Max. {{ data.maxUploadSizeMb }} MB je Datei</span>
+              <span class="ps-file-meta">{{ i18n.tx('Max.', 'Max.') }} {{ data.maxUploadSizeMb }} MB {{ i18n.tx('je Datei', 'per file') }}</span>
             }
           </div>
 
           @if (fileTooLarge()) {
             <p class="ps-upload-error" role="alert">
-              Die ausgewählte Datei überschreitet das Limit von {{ data.maxUploadSizeMb }} MB.
+              {{ i18n.tx('Die ausgewählte Datei überschreitet das Limit von', 'The selected file exceeds the limit of') }} {{ data.maxUploadSizeMb }} MB.
             </p>
           }
 
           @if (previewUrl(); as url) {
             <div class="ps-preview-wrap">
-              <img [src]="url" alt="Vorschau des ausgewählten Fotos" class="ps-preview-img" />
+              <img [src]="url" [alt]="i18n.tx('Vorschau des ausgewählten Fotos', 'Preview of selected photo')" class="ps-preview-img" />
             </div>
           }
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>Aufnahmezeitpunkt (optional, Standard: jetzt)</mat-label>
+          <mat-label>{{ i18n.tx('Aufnahmezeitpunkt (optional, Standard: jetzt)', 'Captured timestamp (optional, default: now)') }}</mat-label>
           <input matInput type="datetime-local" formControlName="capturedAtLocal" />
           @if (form.controls.capturedAtLocal.hasError('futureDate')) {
-            <mat-error>Der Aufnahmezeitpunkt darf nicht in der Zukunft liegen.</mat-error>
+            <mat-error>{{ i18n.tx('Der Aufnahmezeitpunkt darf nicht in der Zukunft liegen.', 'Captured timestamp cannot be in the future.') }}</mat-error>
           } @else if (form.controls.capturedAtLocal.hasError('invalidDate')) {
-            <mat-error>Bitte einen gültigen Zeitpunkt angeben.</mat-error>
+            <mat-error>{{ i18n.tx('Bitte einen gültigen Zeitpunkt angeben.', 'Please enter a valid timestamp.') }}</mat-error>
           }
         </mat-form-field>
 
         @if (data.careEvents.length > 0) {
           <mat-form-field appearance="outline">
-            <mat-label>Mit Pflegeereignis verknüpfen (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Mit Pflegeereignis verknüpfen (optional)', 'Link to care event (optional)') }}</mat-label>
             <mat-select formControlName="careEventId">
-              <mat-option [value]="null">Keine Verknüpfung</mat-option>
+              <mat-option [value]="null">{{ i18n.tx('Keine Verknüpfung', 'No link') }}</mat-option>
               @for (ev of data.careEvents.slice(0, 20); track ev.id) {
                 <mat-option [value]="ev.id">
-                  {{ formatCareEventType(ev.eventType, ev.customEventLabel) }} · {{ ev.occurredAtUtc | date:'dd.MM.yyyy' }}
+                  {{ i18n.formatCareEventType(ev.eventType, ev.customEventLabel) }} · {{ ev.occurredAtUtc | date:'dd.MM.yyyy' }}
                 </mat-option>
               }
             </mat-select>
@@ -138,24 +138,24 @@ function notInFutureValidator(control: AbstractControl): ValidationErrors | null
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>Notiz zum Foto (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Notiz zum Foto (optional)', 'Photo notes (optional)') }}</mat-label>
           <textarea
             matInput
             rows="2"
             formControlName="notes"
             maxlength="2000"
-            placeholder="z. B. neues Blatt, nach dem Umtopfen, Blattflecken beobachten"></textarea>
+            [placeholder]="i18n.tx('z. B. neues Blatt, nach dem Umtopfen, Blattflecken beobachten', 'e.g. new leaf, after repotting, monitor leaf spots')"></textarea>
         </mat-form-field>
       </mat-dialog-content>
 
       <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-button type="button" mat-dialog-close>{{ i18n.tx('Abbrechen', 'Cancel') }}</button>
         <button
           mat-flat-button
           color="primary"
           type="submit"
           [disabled]="(!isEdit && (!selectedFile() || fileTooLarge())) || form.invalid">
-          {{ isEdit ? 'Änderungen speichern' : 'Foto speichern' }}
+          {{ isEdit ? i18n.tx('Änderungen speichern', 'Save changes') : i18n.tx('Foto speichern', 'Save photo') }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -218,13 +218,13 @@ export class PhotoUploadDialogComponent implements OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly dialogRef = inject(MatDialogRef<PhotoUploadDialogComponent, PhotoUploadDialogResult>);
   readonly data = inject<PhotoUploadDialogData>(MAT_DIALOG_DATA);
+  readonly i18n = inject(I18nService);
 
   readonly isEdit = Boolean(this.data.existingPhoto);
   readonly selectedFile = signal<File | null>(null);
   readonly previewUrl = signal<string | null>(null);
 
   readonly formatBytes = formatBytes;
-  readonly formatCareEventType = formatCareEventTypeLabel;
 
   readonly form = this.fb.group({
     capturedAtLocal: [toLocalDateTimeInput(this.data.existingPhoto?.capturedAtUtc), notInFutureValidator],

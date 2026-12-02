@@ -198,7 +198,7 @@ Persephone's Sentinel benötigt keine Sensoren (`Sentinel__Sensors__IngestEnable
   ```
 - **Vertrauliche Backup-Archive:** Komplettbackups (`.zip`) enthalten eine vollständige SQLite-Kopie (inkl. Passwort-Hashes und konfigurierter Webhook-URLs) sowie unveränderte Originalfotos inkl. EXIF-Metadaten. Speichere Backups außerhalb des Hosts stets geschützt bzw. verschlüsselt. Der eigenständige Historienexport (`/api/v1/exports/care-history`) enthält hingegen keinerlei Zugangsdaten.
 - **Single-Instance-Architektur:** SQLite (WAL), lokaler Dateispeicher und In-Process-Scheduler sind bewusst auf genau eine Backend-Instanz pro Haushalt/Installation ausgelegt ([ADR 0001](docs/adr/0001-modular-monolith-and-sqlite.md)).
-- **Sprachumfang (V1.0):** Die Oberfläche startet standardmäßig auf Deutsch und bietet einen `DE`/`EN`-Umschalter in Kopfleiste und Einstellungen (`/backups`). In V1.0 bleiben serverseitig erzeugte Bewertungstexte (`recommendationReason`, `dataBasisLabel`) sowie einzelne Dialogformulare noch deutschsprachig.
+- **Sprachumfang (V1.0):** Die Oberfläche startet standardmäßig auf **Deutsch** (auch in der statischen Demo) und lässt sich über den `DE`/`EN`-Umschalter in Kopfleiste oder Einstellungen (`/backups`) sofort auf **Englisch** umstellen – inklusive aller Hauptansichten, Dialoge, Status-Badges und Bewertungs-/Aufgabenmeldungen. Lediglich benutzerdefinierte Freitexte (eigene Notizen, Spitznamen) bleiben unverändert.
 - **PWA-Offline-Grenze:** Die App ist als PWA installierbar, setzt aber für Schreibaktionen eine Verbindung zum Backend voraus (keine implizite Offline-Synchronisation).
 - **Bewusst ausgeschlossene Funktionen:** Keine KI-Fotoanalyse, keine automatische Pflanzenidentifikation per Bild, keine automatische Bewässerungssteuerung, keine erfundenen Feuchte-Prozentwerte.
 
@@ -216,3 +216,9 @@ Persephone's Sentinel benötigt keine Sensoren (`Sentinel__Sensors__IngestEnable
   - [ADR 0004 – Backup Archive & Media Storage](docs/adr/0004-backup-archive-and-media-storage.md)
   - [ADR 0005 – Species Catalog & Notifications](docs/adr/0005-species-catalog-and-notifications.md)
   - [ADR 0006 – Sensor Interoperability & Ingest Contract](docs/adr/0006-sensor-interoperability-and-ingest-contract.md)
+
+---
+
+## Lizenz / License
+
+Dieses Projekt steht unter der **MIT-Lizenz** – Details siehe [LICENSE](LICENSE).

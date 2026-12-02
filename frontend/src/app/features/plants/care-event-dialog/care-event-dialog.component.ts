@@ -11,10 +11,10 @@ import {
   CareEventType,
   CreateCareEventRequest,
   Fertilizer,
-  SUBSTRATE_OPTIONS,
   SubstrateType,
   UpdateCareEventRequest
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 
 export interface CareEventDialogData {
@@ -45,48 +45,48 @@ function toLocalDateTimeInputValue(date: Date): string {
   ],
   template: `
     <h2 mat-dialog-title>
-      {{ isEdit ? 'Pflegeereignis korrigieren' : 'Pflegeereignis protokollieren' }}
+      {{ isEdit ? i18n.tx('Pflegeereignis korrigieren', 'Edit care event') : i18n.tx('Pflegeereignis protokollieren', 'Log care event') }}
     </h2>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="ps-care-form">
         <p class="ps-care-form__intro">
-          Für <strong>{{ data.plantLabel }}</strong>. Mengen, Dosierungen und Notizen sind optional; rückwirkende Zeitpunkte sind möglich.
+          {{ i18n.tx('Für', 'For') }} <strong>{{ data.plantLabel }}</strong>. {{ i18n.tx('Mengen, Dosierungen und Notizen sind optional; rückwirkende Zeitpunkte sind möglich.', 'Amounts, dosages, and notes are optional; retroactive timestamps are supported.') }}
         </p>
 
         @if (!isEdit) {
           <mat-form-field appearance="outline">
-            <mat-label>Ereignistyp</mat-label>
+            <mat-label>{{ i18n.tx('Ereignistyp', 'Event type') }}</mat-label>
             <mat-select formControlName="eventType" (selectionChange)="onEventTypeChange()">
-              <mat-option value="Watering">Gießen</mat-option>
-              <mat-option value="Fertilizing">Düngen</mat-option>
-              <mat-option value="Repotting">Umtopfen</mat-option>
-              <mat-option value="Pruning">Rückschnitt</mat-option>
-              <mat-option value="Note">Freies Ereignis / Notiz</mat-option>
+              <mat-option value="Watering">{{ i18n.formatCareEventType('Watering') }}</mat-option>
+              <mat-option value="Fertilizing">{{ i18n.formatCareEventType('Fertilizing') }}</mat-option>
+              <mat-option value="Repotting">{{ i18n.formatCareEventType('Repotting') }}</mat-option>
+              <mat-option value="Pruning">{{ i18n.formatCareEventType('Pruning') }}</mat-option>
+              <mat-option value="Note">{{ i18n.tx('Freies Ereignis / Notiz', 'Custom event / Note') }}</mat-option>
             </mat-select>
           </mat-form-field>
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>Zeitpunkt</mat-label>
+          <mat-label>{{ i18n.tx('Zeitpunkt', 'Timestamp') }}</mat-label>
           <input matInput type="datetime-local" formControlName="occurredAtLocal" />
         </mat-form-field>
 
         @if (currentType === 'Watering') {
           <mat-form-field appearance="outline">
-            <mat-label>Gießmenge in ml (optional)</mat-label>
-            <input matInput type="number" step="1" min="1" max="50000" formControlName="waterAmountMl" placeholder="z. B. 250" />
+            <mat-label>{{ i18n.tx('Gießmenge in ml (optional)', 'Water amount in ml (optional)') }}</mat-label>
+            <input matInput type="number" step="1" min="1" max="50000" formControlName="waterAmountMl" [placeholder]="i18n.tx('z. B. 250', 'e.g. 250')" />
             @if (form.controls.waterAmountMl.touched && form.controls.waterAmountMl.invalid) {
-              <mat-error>Bitte eine ganze Zahl zwischen 1 und 50.000 ml eingeben.</mat-error>
+              <mat-error>{{ i18n.tx('Bitte eine ganze Zahl zwischen 1 und 50.000 ml eingeben.', 'Enter a whole number between 1 and 50,000 ml.') }}</mat-error>
             }
           </mat-form-field>
         }
 
         @if (currentType === 'Fertilizing') {
           <mat-form-field appearance="outline">
-            <mat-label>Verwendeter Dünger (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Verwendeter Dünger (optional)', 'Fertilizer used (optional)') }}</mat-label>
             <mat-select formControlName="fertilizerId">
-              <mat-option [value]="null">Kein Dünger aus Bibliothek gewählt</mat-option>
+              <mat-option [value]="null">{{ i18n.tx('Kein Dünger aus Bibliothek gewählt', 'No fertilizer selected') }}</mat-option>
               @for (f of fertilizers(); track f.id) {
                 <mat-option [value]="f.id">{{ f.name }}</mat-option>
               }
@@ -94,32 +94,32 @@ function toLocalDateTimeInputValue(date: Date): string {
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Dosierung / Konzentration (optional)</mat-label>
-            <input matInput formControlName="dosageText" placeholder="z. B. halbe Dosierung, 5 ml / L" maxlength="120" />
+            <mat-label>{{ i18n.tx('Dosierung / Konzentration (optional)', 'Dosage / Concentration (optional)') }}</mat-label>
+            <input matInput formControlName="dosageText" [placeholder]="i18n.tx('z. B. halbe Dosierung, 5 ml / L', 'e.g. half strength, 5 ml / L')" maxlength="120" />
           </mat-form-field>
         }
 
         @if (currentType === 'Repotting') {
           <mat-form-field appearance="outline">
-            <mat-label>Neues Substrat (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Neues Substrat (optional)', 'New substrate (optional)') }}</mat-label>
             <mat-select formControlName="newSubstrateType">
-              <mat-option [value]="null">Unverändert / nicht angeben</mat-option>
-              @for (opt of substrateOptions; track opt.value) {
+              <mat-option [value]="null">{{ i18n.tx('Unverändert / nicht angeben', 'Unchanged / unspecified') }}</mat-option>
+              @for (opt of i18n.substrateOptions(); track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-checkbox formControlName="repottingPreFertilized" (change)="onPreFertilizedToggle($event.checked)">
-            Neues Substrat ist vorgedüngt
+            {{ i18n.tx('Neues Substrat ist vorgedüngt', 'New substrate is pre-fertilized') }}
           </mat-checkbox>
 
           @if (form.controls.repottingPreFertilized.value) {
             <mat-form-field appearance="outline">
-              <mat-label>Vordüngungsdauer in Wochen (optional, 1–52)</mat-label>
-              <input matInput type="number" step="1" min="1" max="52" formControlName="preFertilizedDurationWeeks" placeholder="z. B. 4 oder 6" />
+              <mat-label>{{ i18n.tx('Vordüngungsdauer in Wochen (optional, 1–52)', 'Pre-fertilized duration in weeks (optional, 1–52)') }}</mat-label>
+              <input matInput type="number" step="1" min="1" max="52" formControlName="preFertilizedDurationWeeks" [placeholder]="i18n.tx('z. B. 4 oder 6', 'e.g. 4 or 6')" />
               @if (form.controls.preFertilizedDurationWeeks.touched && form.controls.preFertilizedDurationWeeks.invalid) {
-                <mat-error>Bitte eine ganze Zahl zwischen 1 und 52 Wochen eingeben.</mat-error>
+                <mat-error>{{ i18n.tx('Bitte eine ganze Zahl zwischen 1 und 52 Wochen eingeben.', 'Enter a whole number between 1 and 52 weeks.') }}</mat-error>
               }
             </mat-form-field>
           }
@@ -127,21 +127,21 @@ function toLocalDateTimeInputValue(date: Date): string {
 
         @if (currentType === 'Note') {
           <mat-form-field appearance="outline">
-            <mat-label>Bezeichnung (optional)</mat-label>
-            <input matInput formControlName="customEventLabel" placeholder="z. B. Blätter abgeduscht" maxlength="80" />
+            <mat-label>{{ i18n.tx('Bezeichnung (optional)', 'Label (optional)') }}</mat-label>
+            <input matInput formControlName="customEventLabel" [placeholder]="i18n.tx('z. B. Blätter abgeduscht', 'e.g. rinsed leaves')" maxlength="80" />
           </mat-form-field>
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>Notiz (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Notiz (optional)', 'Notes (optional)') }}</mat-label>
           <textarea matInput formControlName="notes" rows="2" maxlength="2000"></textarea>
         </mat-form-field>
       </mat-dialog-content>
 
       <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-button type="button" mat-dialog-close>{{ i18n.tx('Abbrechen', 'Cancel') }}</button>
         <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
-          {{ isEdit ? 'Korrektur speichern' : 'Ereignis speichern' }}
+          {{ isEdit ? i18n.tx('Korrektur speichern', 'Save changes') : i18n.tx('Ereignis speichern', 'Save event') }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -166,9 +166,9 @@ export class CareEventDialogComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly dialogRef = inject(MatDialogRef<CareEventDialogComponent, CareEventDialogResult>);
   readonly data = inject<CareEventDialogData>(MAT_DIALOG_DATA);
+  readonly i18n = inject(I18nService);
 
   readonly isEdit = Boolean(this.data.event);
-  readonly substrateOptions = SUBSTRATE_OPTIONS;
   readonly fertilizers = signal<Fertilizer[]>([]);
 
   readonly form = this.fb.group({

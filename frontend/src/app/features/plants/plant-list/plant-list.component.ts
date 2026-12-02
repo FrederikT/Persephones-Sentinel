@@ -197,7 +197,7 @@ import { PlantFormDialogComponent } from '../plant-form-dialog/plant-form-dialog
             </div>
 
             <p class="ps-plant-card__reason">
-              <strong>{{ plant.assessment.dataBasisLabel }}:</strong> {{ plant.assessment.recommendationReason }}
+              <strong>{{ i18n.localizeServerText(plant.assessment.dataBasisLabel) }}:</strong> {{ i18n.localizeServerText(plant.assessment.recommendationReason) }}
             </p>
 
             <div class="ps-plant-card__footer">

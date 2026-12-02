@@ -41,15 +41,15 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       </div>
       <button mat-stroked-button type="button" (click)="showImport.set(!showImport())">
         <mat-icon>upload</mat-icon>
-        {{ showImport() ? 'Import schließen' : 'JSON importieren' }}
+        {{ showImport() ? i18n.tx('Import schließen', 'Close import') : i18n.tx('JSON importieren', 'Import JSON') }}
       </button>
     </section>
 
     @if (showImport()) {
       <section class="ps-card ps-import-box">
-        <h2>Artprofile per JSON importieren</h2>
+        <h2>{{ i18n.tx('Artprofile per JSON importieren', 'Import species profiles via JSON') }}</h2>
         <p class="ps-import-box__hint">
-          Gib ein JSON-Array mit Artprofilen ein (Mindestfeld: <code>botanicalName</code>). Bestehende Profile mit gleichem botanischem Namen werden aktualisiert, pflanzenspezifische Überschreibungen bleiben unberührt.
+          {{ i18n.tx('Gib ein JSON-Array mit Artprofilen ein (Mindestfeld:', 'Enter a JSON array of species profiles (minimum field:') }} <code>botanicalName</code>). {{ i18n.tx('Bestehende Profile mit gleichem botanischem Namen werden aktualisiert, pflanzenspezifische Überschreibungen bleiben unberührt.', 'Existing profiles with the same botanical name are updated while plant-specific overrides stay protected.') }}
         </p>
         <mat-form-field appearance="outline" class="ps-full-width">
           <mat-label>JSON-Array</mat-label>
@@ -57,7 +57,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
         </mat-form-field>
         <div class="ps-import-box__actions">
           <button mat-flat-button color="primary" type="button" [disabled]="importing()" (click)="runImport()">
-            {{ importing() ? 'Import läuft…' : 'Import ausführen' }}
+            {{ importing() ? i18n.tx('Import läuft…', 'Importing…') : i18n.tx('Import ausführen', 'Run import') }}
           </button>
         </div>
       </section>
@@ -65,12 +65,12 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
     <section class="ps-card ps-search-box">
       <mat-form-field appearance="outline" class="ps-full-width">
-        <mat-label>Art suchen (deutsch oder botanisch)</mat-label>
+        <mat-label>{{ i18n.tx('Art suchen (deutsch oder botanisch)', 'Search species (common or botanical name)') }}</mat-label>
         <input
           matInput
           [ngModel]="query()"
           (ngModelChange)="onQueryChange($event)"
-          placeholder="z. B. Fensterblatt, Orchidee, Monstera, Phalaenopsis" />
+          [placeholder]="i18n.tx('z. B. Fensterblatt, Orchidee, Monstera, Phalaenopsis', 'e.g. Monstera, Phalaenopsis, Calathea')" />
         <mat-icon matSuffix aria-hidden="true">search</mat-icon>
       </mat-form-field>
     </section>
@@ -78,22 +78,22 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button mat-stroked-button type="button" (click)="reload()">Erneut versuchen</button>
+        <button mat-stroked-button type="button" (click)="reload()">{{ i18n.tx('Erneut versuchen', 'Try again') }}</button>
       </div>
     }
 
     @if (loading()) {
       <div class="ps-state-box">
         <mat-spinner diameter="36" />
-        <p>Artprofile werden geladen…</p>
+        <p>{{ i18n.tx('Artprofile werden geladen…', 'Loading species profiles…') }}</p>
       </div>
     } @else if (!errorMessage() && profiles().length === 0) {
       <div class="ps-card ps-state-box">
         <p>
           @if (query().trim()) {
-            Keine passenden Artprofile für „{{ query() }}“ gefunden.
+            {{ i18n.tx('Keine passenden Artprofile für', 'No matching species profiles found for') }} „{{ query() }}“.
           } @else {
-            Noch keine Artprofile vorhanden.
+            {{ i18n.tx('Noch keine Artprofile vorhanden.', 'No species profiles available yet.') }}
           }
         </p>
       </div>
@@ -113,37 +113,37 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
             <dl class="ps-species-meta">
               <div>
-                <dt>Feuchtigkeitspräferenz</dt>
-                <dd>{{ formatMoisturePreference(profile.moisturePreference) }}</dd>
+                <dt>{{ i18n.tx('Feuchtigkeitspräferenz', 'Moisture preference') }}</dt>
+                <dd>{{ i18n.formatMoisturePreference(profile.moisturePreference) }}</dd>
               </div>
               <div>
-                <dt>Prüfintervall / Substrat</dt>
+                <dt>{{ i18n.tx('Prüfintervall / Substrat', 'Check interval / Substrate') }}</dt>
                 <dd>
-                  {{ profile.recommendedCheckIntervalDays ? 'ca. alle ' + profile.recommendedCheckIntervalDays + ' Tage' : 'Unbekannt' }}
-                  · {{ formatSubstrate(profile.preferredSubstrateType) }}
+                  {{ profile.recommendedCheckIntervalDays ? (i18n.isEnglish() ? 'approx. every ' + profile.recommendedCheckIntervalDays + ' days' : 'ca. alle ' + profile.recommendedCheckIntervalDays + ' Tage') : i18n.tx('Unbekannt', 'Unknown') }}
+                  · {{ i18n.formatSubstrate(profile.preferredSubstrateType) }}
                 </dd>
               </div>
               @if (profile.recommendedCheckMethod) {
                 <div>
-                  <dt>Kontrollmethode</dt>
+                  <dt>{{ i18n.tx('Kontrollmethode', 'Check method') }}</dt>
                   <dd>{{ profile.recommendedCheckMethod }}</dd>
                 </div>
               }
               @if (profile.fertilizingGuidance) {
                 <div>
-                  <dt>Düngehinweis</dt>
+                  <dt>{{ i18n.tx('Düngehinweis', 'Fertilizing guidance') }}</dt>
                   <dd>{{ profile.fertilizingGuidance }}</dd>
                 </div>
               }
               @if (profile.seasonalGrowthNotes) {
                 <div>
-                  <dt>Saison & Wachstum</dt>
+                  <dt>{{ i18n.tx('Saison & Wachstum', 'Season & growth') }}</dt>
                   <dd>{{ profile.seasonalGrowthNotes }}</dd>
                 </div>
               }
               @if (profile.uncertaintyNotes) {
                 <div>
-                  <dt>Unsicherheit / Grenzen</dt>
+                  <dt>{{ i18n.tx('Unsicherheit / Grenzen', 'Uncertainty / Limits') }}</dt>
                   <dd>{{ profile.uncertaintyNotes }}</dd>
                 </div>
               }
@@ -151,7 +151,7 @@ import { PlantApiService } from '../../core/services/plant-api.service';
 
             @if (profile.sourceUpdatedAtUtc) {
               <p class="ps-species-card__date">
-                Stand der Quelle: {{ profile.sourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
+                {{ i18n.tx('Stand der Quelle:', 'Source updated:') }} {{ profile.sourceUpdatedAtUtc | date:'dd.MM.yyyy' }}
               </p>
             }
           </article>

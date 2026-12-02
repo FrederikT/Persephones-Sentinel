@@ -363,6 +363,150 @@ export class I18nService {
     return text;
   }
 
+  tx(de: string, en: string): string {
+    return this.lang() === 'en' ? en : de;
+  }
+
+  localizeServerText(text: string | null | undefined): string {
+    if (!text) {
+      return '';
+    }
+    if (this.lang() !== 'en') {
+      return text;
+    }
+
+    // Exact matches first (fast path)
+    const exactMap: Record<string, string> = {
+      'Sensorlos · Pflegehistorie': 'Sensor-free · Care history',
+      'Manuelle Prüfung': 'Manual check',
+      'Manuelle Kontrolle': 'Manual check',
+      'Gemeinsames Gefäß': 'Shared container',
+      'Moosstab · Pflegehistorie': 'Moss pole · Care history',
+      'Moosstab · Manuelle Prüfung': 'Moss pole · Manual check',
+      'Moosstab · Manuelle Kontrolle': 'Moss pole · Manual check',
+      'Keine akute Maßnahme erforderlich.': 'No urgent action required.',
+      'Pflanze ist archiviert.': 'Plant is archived.',
+      'Substrat ist aktuell zu nass – vorerst nicht gießen.': 'Substrate is currently too wet — hold watering for now.',
+      'Substrat wurde als trocken erkannt – Gießen empfohlen.': 'Substrate detected as dry — watering recommended.',
+      'Aktueller kalibrierter Sensorwert liegt im guten Bereich.': 'Current calibrated sensor reading is within the healthy range.',
+      'Noch kein Gießereignis dokumentiert – bitte Substratfeuchte prüfen.': 'No watering logged yet — please check substrate moisture.',
+      'Moosstab wurde kürzlich befeuchtet.': 'Moss pole was watered recently.',
+      'Moosstab ist sehr nass – erst leicht abtrocknen lassen.': 'Moss pole is very wet — let it dry slightly first.',
+      'Moosstab ist trocken – bitte befeuchten.': 'Moss pole is dry — watering recommended.',
+      'Moosstab noch nicht dokumentiert – bitte Feuchte prüfen.': 'Moss pole not yet logged — please check moisture.',
+      'Gefäßkonflikt prüfen': 'Review container conflict',
+      'Gießen empfohlen': 'Watering recommended',
+      'Nicht gießen (zu nass)': 'Hold watering (too wet)',
+      'Substratfeuchte prüfen': 'Check substrate moisture',
+      'Feuchtigkeit prüfen': 'Check moisture',
+      'Moosstab befeuchten': 'Water moss pole',
+      'Moosstab nicht gießen': 'Hold moss pole watering',
+      'Moosstab prüfen': 'Check moss pole',
+      'Pflanzen getrennt pflegen oder in eigene Gefäße umtopfen.': 'Care for plants separately or repot into individual containers.',
+      'Gießereignis erfassen.': 'Log a watering event.',
+      'Substrat abtrocknen lassen und erneut prüfen.': 'Allow substrate to dry and check again.',
+      'Manuelle Prüfung oder Gießereignis erfassen.': 'Log a manual check or watering event.',
+      'Moosstab-Prüfung oder Befeuchtung dokumentieren.': 'Log a moss pole check or watering.',
+      'Gegensätzlicher Feuchtebedarf im gemeinsamen Gefäß (durchtrocknen lassen vs. gleichmäßig feucht). Automatische Gießempfehlung bewusst ausgesetzt.':
+        'Conflicting moisture needs in shared container (dry between waterings vs. consistently moist). Automatic watering recommendation intentionally paused.',
+      'Für dieses grobe Substrat werden Bodensensoren nicht empfohlen.':
+        'Soil moisture sensors are not recommended for this coarse substrate.',
+      'Demo-Modus: Adaptives Intervall aktiv (bisher keine Anpassung nötig).':
+        'Demo mode: Adaptive interval active (no adjustment needed yet).',
+      'Aktive Wachstumsphase und noch keine Düngung dokumentiert – Düngebedarf prüfen (kein gemessener Nährstoffmangel).':
+        'Active growth phase with no fertilizing logged yet — check fertilizing needs (not a measured nutrient deficiency).',
+      'Hinweis: Eingeschränkte Sensoreignung für dieses strukturreiche Substrat – Kalibrierung und gelegentliche manuelle Gegenkontrolle empfohlen.':
+        'Note: Limited sensor reliability in this chunky substrate — calibration and occasional manual cross-checks recommended.'
+    };
+
+    if (exactMap[text]) {
+      return exactMap[text];
+    }
+
+    // Parameterized pattern replacements for dynamic backend / demo strings
+    let out = text;
+    out = out.replace(
+      /^Sensor \((.+), kalibriert\)$/,
+      'Sensor ($1, calibrated)'
+    );
+    out = out.replace(
+      /^Letztes Gießen vor (\d+) Tagen \(Prüfintervall: (\d+) Tage\) – bitte Feuchte prüfen\.$/,
+      'Last watered $1 days ago (check interval: $2 days) — please check moisture.'
+    );
+    out = out.replace(
+      /^Letztes Gießen vor (\d+) Tagen \(nächste Prüfung in (\d+) Tagen\)\.$/,
+      'Last watered $1 days ago (next check in $2 days).'
+    );
+    out = out.replace(
+      /^Moosstab zuletzt vor (\d+) Tagen befeuchtet \(Prüfintervall: (\d+) Tage\)\.$/,
+      'Moss pole last watered $1 days ago (check interval: $2 days).'
+    );
+    out = out.replace(
+      /^Letzte Düngung vor (\d+) Tagen – Düngebedarf anhand von Art und Wachstumsphase prüfen \(kein gemessener Nährstoffmangel\)\.$/,
+      'Last fertilized $1 days ago — review fertilizing needs based on species and growth phase (not a measured nutrient deficiency).'
+    );
+    out = out.replace(
+      /^Aktive Düngerwirkung \((.+)\): noch ca\. (\d+) Tage Wirkungsdauer verbleibend\.$/,
+      'Active fertilizer effect ($1): approx. $2 days remaining.'
+    );
+    out = out.replace(
+      /^Kürzlich in vorgedüngtes Substrat umgetopft \((.+)\): Düngung vorerst pausieren bzw\. vorsichtig prüfen\.$/,
+      'Recently repotted into pre-fertilized substrate ($1): pause or carefully review fertilizing for now.'
+    );
+    return out;
+  }
+
+  substrateOptions(): ReadonlyArray<{ value: SubstrateType; label: string }> {
+    const values: SubstrateType[] = [
+      'Unknown',
+      'UniversalPottingMix',
+      'AroidMix',
+      'OrchidBark',
+      'CactusSucculentMix',
+      'SphagnumMoss',
+      'ExpandedClayLeca',
+      'MineralSubstrate',
+      'Other'
+    ];
+    return values.map((value) => ({ value, label: this.formatSubstrate(value) }));
+  }
+
+  moisturePreferenceOptions(): ReadonlyArray<{ value: MoisturePreference; label: string }> {
+    const values: MoisturePreference[] = [
+      'Unknown',
+      'DryBetweenWaterings',
+      'LightlyMoist',
+      'ConsistentlyMoist'
+    ];
+    return values.map((value) => ({ value, label: this.formatMoisturePreference(value) }));
+  }
+
+  growthPhaseOptions(): ReadonlyArray<{ value: GrowthPhase; label: string }> {
+    const values: GrowthPhase[] = ['Unknown', 'ActiveGrowth', 'Dormant'];
+    return values.map((value) => ({ value, label: this.formatGrowthPhase(value) }));
+  }
+
+  fertilizerTypeOptions(): ReadonlyArray<{ value: FertilizerType; label: string }> {
+    const values: FertilizerType[] = ['Liquid', 'SlowRelease', 'Organic', 'Foliar', 'Other'];
+    return values.map((value) => ({ value, label: this.formatFertilizerType(value) }));
+  }
+
+  manualMoistureOptions(): ReadonlyArray<{ value: MoistureStatus; label: string }> {
+    const values: MoistureStatus[] = ['Dry', 'SlightlyMoist', 'Optimal', 'Moist', 'TooWet'];
+    return values.map((value) => ({ value, label: this.formatMoistureStatus(value) }));
+  }
+
+  sensorKindOptions(): ReadonlyArray<{ value: SensorKind; label: string }> {
+    const values: SensorKind[] = [
+      'CapacitiveSoilMoisture',
+      'ResistiveSoilMoisture',
+      'MultiSensor',
+      'Other',
+      'Unknown'
+    ];
+    return values.map((value) => ({ value, label: this.formatSensorKind(value) }));
+  }
+
   formatSubstrate(type: SubstrateType | null | undefined): string {
     const en = this.lang() === 'en';
     switch (type) {

@@ -9,11 +9,11 @@ import { MatSelectModule } from '@angular/material/select';
 import {
   PlantContainer,
   PlantDetail,
-  SUBSTRATE_OPTIONS,
   SpeciesProfile,
   SubstrateType,
   UpsertPlantRequest
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 
 export interface PlantFormDialogData {
@@ -41,18 +41,18 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
     MatCheckboxModule
   ],
   template: `
-    <h2 mat-dialog-title>{{ isEdit ? 'Pflanze bearbeiten' : 'Neue Pflanze anlegen' }}</h2>
+    <h2 mat-dialog-title>{{ isEdit ? i18n.tx('Pflanze bearbeiten', 'Edit plant') : i18n.tx('Neue Pflanze anlegen', 'Add new plant') }}</h2>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="ps-form-grid">
         <p class="ps-form-hint">
-          Wähle optional ein lokales Artprofil oder lege die Pflanze auch ohne vollständige Artbestimmung an.
+          {{ i18n.tx('Wähle optional ein lokales Artprofil oder lege die Pflanze auch ohne vollständige Artbestimmung an.', 'Optionally select a local species profile, or add the plant without full species identification.') }}
         </p>
 
         <mat-form-field appearance="outline" class="ps-form-grid__full">
-          <mat-label>Artprofil aus lokaler Bibliothek (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Artprofil aus lokaler Bibliothek (optional)', 'Species profile from local catalog (optional)') }}</mat-label>
           <mat-select formControlName="speciesProfileId" (selectionChange)="onSpeciesSelected($event.value)">
-            <mat-option [value]="null">Kein Artprofil / Unbekannt</mat-option>
+            <mat-option [value]="null">{{ i18n.tx('Kein Artprofil / Unbekannt', 'No species profile / Unknown') }}</mat-option>
             @for (profile of speciesProfiles(); track profile.id) {
               <mat-option [value]="profile.id">
                 {{ profile.commonNameDe ? profile.commonNameDe + ' – ' : '' }}{{ profile.botanicalName }}
@@ -62,29 +62,29 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Spitzname (optional)</mat-label>
-          <input matInput formControlName="nickname" placeholder="z. B. Alfons" maxlength="120" />
+          <mat-label>{{ i18n.tx('Spitzname (optional)', 'Nickname (optional)') }}</mat-label>
+          <input matInput formControlName="nickname" [placeholder]="i18n.tx('z. B. Alfons', 'e.g. Alfons')" maxlength="120" />
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Trivialname (optional)</mat-label>
-          <input matInput formControlName="commonName" placeholder="z. B. Fensterblatt" maxlength="120" />
+          <mat-label>{{ i18n.tx('Trivialname (optional)', 'Common name (optional)') }}</mat-label>
+          <input matInput formControlName="commonName" [placeholder]="i18n.tx('z. B. Fensterblatt', 'e.g. Swiss cheese plant')" maxlength="120" />
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Botanischer Name (optional)</mat-label>
-          <input matInput formControlName="speciesName" placeholder="z. B. Monstera deliciosa" maxlength="120" />
+          <mat-label>{{ i18n.tx('Botanischer Name (optional)', 'Botanical name (optional)') }}</mat-label>
+          <input matInput formControlName="speciesName" [placeholder]="i18n.tx('z. B. Monstera deliciosa', 'e.g. Monstera deliciosa')" maxlength="120" />
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Raum / Standort (optional)</mat-label>
-          <input matInput formControlName="locationName" placeholder="z. B. Wohnzimmer" maxlength="100" />
+          <mat-label>{{ i18n.tx('Raum / Standort (optional)', 'Room / Location (optional)') }}</mat-label>
+          <input matInput formControlName="locationName" [placeholder]="i18n.tx('z. B. Wohnzimmer', 'e.g. Living room')" maxlength="100" />
         </mat-form-field>
 
         <mat-form-field appearance="outline" class="ps-form-grid__full">
-          <mat-label>Gemeinsames Pflanzgefäß (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Gemeinsames Pflanzgefäß (optional)', 'Shared container (optional)') }}</mat-label>
           <mat-select formControlName="containerId">
-            <mat-option [value]="null">Eigenes Gefäß (kein gemeinsamer Topf)</mat-option>
+            <mat-option [value]="null">{{ i18n.tx('Eigenes Gefäß (kein gemeinsamer Topf)', 'Own pot (no shared container)') }}</mat-option>
             @for (c of containers(); track c.id) {
               <mat-option [value]="c.id">
                 {{ c.name }}{{ c.locationName ? ' (' + c.locationName + ')' : '' }}
@@ -94,60 +94,60 @@ function atLeastOneNameValidator(group: AbstractControl): ValidationErrors | nul
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Substrat (bei eigenem Gefäß)</mat-label>
+          <mat-label>{{ i18n.tx('Substrat (bei eigenem Gefäß)', 'Substrate (for own pot)') }}</mat-label>
           <mat-select formControlName="substrateType">
-            @for (option of substrateOptions; track option.value) {
+            @for (option of i18n.substrateOptions(); track option.value) {
               <mat-option [value]="option.value">{{ option.label }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Substratnotiz (optional)</mat-label>
-          <input matInput formControlName="substrateNotes" placeholder="z. B. Pinienrinde + Perlit" maxlength="2000" />
+          <mat-label>{{ i18n.tx('Substratnotiz (optional)', 'Substrate notes (optional)') }}</mat-label>
+          <input matInput formControlName="substrateNotes" [placeholder]="i18n.tx('z. B. Pinienrinde + Perlit', 'e.g. pine bark + perlite')" maxlength="2000" />
         </mat-form-field>
 
         <div class="ps-form-grid__full">
           <mat-checkbox formControlName="hasMossPole" (change)="onMossPoleToggle($event.checked)">
-            Pflanze hat einen eigenen Moosstab (getrennter Gieß- & Kontrollzyklus)
+            {{ i18n.tx('Pflanze hat einen eigenen Moosstab (getrennter Gieß- & Kontrollzyklus)', 'Plant has its own moss pole (separate watering & check cycle)') }}
           </mat-checkbox>
         </div>
 
         @if (form.controls.hasMossPole.value) {
           <mat-form-field appearance="outline">
-            <mat-label>Moosstab-Substrat</mat-label>
+            <mat-label>{{ i18n.tx('Moosstab-Substrat', 'Moss pole substrate') }}</mat-label>
             <mat-select formControlName="mossPoleSubstrateType">
-              @for (opt of mossPoleSubstrateOptions; track opt.value) {
+              @for (opt of mossPoleSubstrateOptions(); track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Moosstab-Kontrollintervall (Tage, 1–60)</mat-label>
-            <input matInput type="number" step="1" min="1" max="60" formControlName="mossPoleCheckIntervalDays" placeholder="Standard: 3" />
+            <mat-label>{{ i18n.tx('Moosstab-Kontrollintervall (Tage, 1–60)', 'Moss pole check interval (days, 1–60)') }}</mat-label>
+            <input matInput type="number" step="1" min="1" max="60" formControlName="mossPoleCheckIntervalDays" [placeholder]="i18n.tx('Standard: 3', 'Default: 3')" />
             @if (form.controls.mossPoleCheckIntervalDays.invalid) {
-              <mat-error>Bitte ganze Zahl zwischen 1 und 60 Tagen angeben (oder leer lassen).</mat-error>
+              <mat-error>{{ i18n.tx('Bitte ganze Zahl zwischen 1 und 60 Tagen angeben (oder leer lassen).', 'Enter a whole number between 1 and 60 days (or leave blank).') }}</mat-error>
             }
           </mat-form-field>
         }
 
         <mat-form-field appearance="outline" class="ps-form-grid__full">
-          <mat-label>Notizen (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Notizen (optional)', 'Notes (optional)') }}</mat-label>
           <textarea matInput formControlName="notes" rows="3" maxlength="2000"></textarea>
         </mat-form-field>
 
         @if (form.touched && form.hasError('missingName')) {
           <p class="ps-validation-error" role="alert">
-            Bitte gib mindestens einen Spitznamen, Trivialnamen, botanischen Namen oder ein Artprofil an.
+            {{ i18n.tx('Bitte gib mindestens einen Spitznamen, Trivialnamen, botanischen Namen oder ein Artprofil an.', 'Please provide at least a nickname, common name, botanical name, or species profile.') }}
           </p>
         }
       </mat-dialog-content>
 
       <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-button type="button" mat-dialog-close>{{ i18n.tx('Abbrechen', 'Cancel') }}</button>
         <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
-          {{ isEdit ? 'Speichern' : 'Anlegen' }}
+          {{ isEdit ? i18n.tx('Speichern', 'Save') : i18n.tx('Anlegen', 'Create') }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -184,10 +184,12 @@ export class PlantFormDialogComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly dialogRef = inject(MatDialogRef<PlantFormDialogComponent, UpsertPlantRequest>);
   private readonly data = inject<PlantFormDialogData | null>(MAT_DIALOG_DATA, { optional: true });
+  readonly i18n = inject(I18nService);
 
   readonly isEdit = Boolean(this.data?.plant);
-  readonly substrateOptions = SUBSTRATE_OPTIONS;
-  readonly mossPoleSubstrateOptions = SUBSTRATE_OPTIONS.filter((opt) => opt.value !== 'Unknown');
+  mossPoleSubstrateOptions() {
+    return this.i18n.substrateOptions().filter((opt) => opt.value !== 'Unknown');
+  }
   readonly speciesProfiles = signal<SpeciesProfile[]>([]);
   readonly containers = signal<PlantContainer[]>([]);
 

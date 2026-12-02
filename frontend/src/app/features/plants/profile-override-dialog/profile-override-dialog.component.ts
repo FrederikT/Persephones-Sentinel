@@ -7,13 +7,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import {
-  GROWTH_PHASE_OPTIONS,
   GrowthPhase,
-  MOISTURE_PREFERENCE_OPTIONS,
   MoisturePreference,
   PlantDetail,
   UpdatePlantProfileOverrideRequest
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 
 export interface ProfileOverrideDialogData {
   plant: PlantDetail;
@@ -32,65 +31,65 @@ export interface ProfileOverrideDialogData {
     MatCheckboxModule
   ],
   template: `
-    <h2 mat-dialog-title>Individuelle Profilanpassung</h2>
+    <h2 mat-dialog-title>{{ i18n.tx('Individuelle Profilanpassung', 'Custom profile override') }}</h2>
 
     <form [formGroup]="form" (ngSubmit)="submit()">
       <mat-dialog-content class="ps-override-form">
         <p class="ps-override-form__hint">
-          Änderungen gelten ausschließlich für <strong>{{ data.plant.primaryLabel }}</strong> und verändern weder das allgemeine Artprofil noch andere Pflanzen derselben Art.
+          {{ i18n.tx('Änderungen gelten ausschließlich für', 'Changes apply exclusively to') }} <strong>{{ data.plant.primaryLabel }}</strong> {{ i18n.tx('und verändern weder das allgemeine Artprofil noch andere Pflanzen derselben Art.', 'and do not affect the shared species profile or other plants.') }}
         </p>
 
         <mat-form-field appearance="outline">
-          <mat-label>Feuchtigkeitspräferenz (Überschreibung)</mat-label>
+          <mat-label>{{ i18n.tx('Feuchtigkeitspräferenz (Überschreibung)', 'Moisture preference (override)') }}</mat-label>
           <mat-select formControlName="moisturePreferenceOverride">
-            <mat-option [value]="null">Wert aus Artprofil übernehmen</mat-option>
-            @for (opt of moistureOptions; track opt.value) {
+            <mat-option [value]="null">{{ i18n.tx('Wert aus Artprofil übernehmen', 'Inherit from species profile') }}</mat-option>
+            @for (opt of i18n.moisturePreferenceOptions(); track opt.value) {
               <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Kontrollintervall in Tagen (optional, 1–90)</mat-label>
-          <input matInput type="number" step="1" min="1" max="90" formControlName="checkIntervalDaysOverride" placeholder="leer = aus Artprofil" />
+          <mat-label>{{ i18n.tx('Kontrollintervall in Tagen (optional, 1–90)', 'Check interval in days (optional, 1–90)') }}</mat-label>
+          <input matInput type="number" step="1" min="1" max="90" formControlName="checkIntervalDaysOverride" [placeholder]="i18n.tx('leer = aus Artprofil', 'empty = from species profile')" />
           @if (form.controls.checkIntervalDaysOverride.touched && form.controls.checkIntervalDaysOverride.invalid) {
-            <mat-error>Bitte eine ganze Zahl zwischen 1 und 90 Tagen eingeben.</mat-error>
+            <mat-error>{{ i18n.tx('Bitte eine ganze Zahl zwischen 1 und 90 Tagen eingeben.', 'Enter a whole number between 1 and 90 days.') }}</mat-error>
           }
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Aktuelle Wachstumsphase</mat-label>
+          <mat-label>{{ i18n.tx('Aktuelle Wachstumsphase', 'Current growth phase') }}</mat-label>
           <mat-select formControlName="growthPhaseOverride">
-            @for (opt of growthPhaseOptions; track opt.value) {
+            @for (opt of i18n.growthPhaseOptions(); track opt.value) {
               <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Eigene Kontrollmethode (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Eigene Kontrollmethode (optional)', 'Custom check method (optional)') }}</mat-label>
           <textarea matInput formControlName="checkMethodOverride" rows="2" maxlength="2000"></textarea>
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>Eigener Düngehinweis (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Eigener Düngehinweis (optional)', 'Custom fertilizing guidance (optional)') }}</mat-label>
           <textarea matInput formControlName="fertilizingGuidanceOverride" rows="2" maxlength="2000"></textarea>
         </mat-form-field>
 
         <mat-checkbox formControlName="adaptiveIntervalEnabled">
-          Vorsichtig adaptive Kontrollintervalle aktivieren (mit biologischen Schutzgrenzen)
+          {{ i18n.tx('Vorsichtig adaptive Kontrollintervalle aktivieren (mit biologischen Schutzgrenzen)', 'Enable cautious adaptive check intervals (with biological guardrails)') }}
         </mat-checkbox>
 
         <mat-form-field appearance="outline">
-          <mat-label>Notiz zur Anpassung (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Notiz zur Anpassung (optional)', 'Override notes (optional)') }}</mat-label>
           <textarea matInput formControlName="customNotes" rows="2" maxlength="2000"></textarea>
         </mat-form-field>
       </mat-dialog-content>
 
       <mat-dialog-actions align="end">
-        <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+        <button mat-button type="button" mat-dialog-close>{{ i18n.tx('Abbrechen', 'Cancel') }}</button>
         <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid">
-          Anpassung speichern
+          {{ i18n.tx('Anpassung speichern', 'Save override') }}
         </button>
       </mat-dialog-actions>
     </form>
@@ -116,9 +115,7 @@ export class ProfileOverrideDialogComponent {
     MatDialogRef<ProfileOverrideDialogComponent, UpdatePlantProfileOverrideRequest>
   );
   readonly data = inject<ProfileOverrideDialogData>(MAT_DIALOG_DATA);
-
-  readonly moistureOptions = MOISTURE_PREFERENCE_OPTIONS;
-  readonly growthPhaseOptions = GROWTH_PHASE_OPTIONS;
+  readonly i18n = inject(I18nService);
 
   readonly form = this.fb.group({
     moisturePreferenceOverride: [

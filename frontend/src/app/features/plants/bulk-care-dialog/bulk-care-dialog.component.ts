@@ -12,6 +12,7 @@ import {
   Fertilizer,
   PlantSummary
 } from '../../../core/models/plant.models';
+import { I18nService } from '../../../core/services/i18n.service';
 import { PlantApiService } from '../../../core/services/plant-api.service';
 
 export interface BulkCareDialogData {
@@ -37,37 +38,37 @@ interface BulkPlantRow {
     MatButtonModule
   ],
   template: `
-    <h2 mat-dialog-title>Sammelaktion für {{ rows.length }} Pflanzen</h2>
+    <h2 mat-dialog-title>{{ i18n.tx('Sammelaktion für', 'Bulk care for') }} {{ rows.length }} {{ i18n.tx('Pflanzen', 'plants') }}</h2>
 
     <mat-dialog-content class="ps-bulk-content">
       <p class="ps-bulk-intro">
-        Prüfe die betroffenen Pflanzen vor dem Bestätigen. Individuelle Wassermengen oder Dosierungen können je Pflanze angepasst werden.
+        {{ i18n.tx('Prüfe die betroffenen Pflanzen vor dem Bestätigen. Individuelle Wassermengen oder Dosierungen können je Pflanze angepasst werden.', 'Review the affected plants before confirming. Individual water amounts or dosages can be customized per plant.') }}
       </p>
 
       <div class="ps-bulk-defaults">
         <mat-form-field appearance="outline">
-          <mat-label>Aktion</mat-label>
+          <mat-label>{{ i18n.tx('Aktion', 'Action') }}</mat-label>
           <mat-select [ngModel]="eventType()" (ngModelChange)="onEventTypeChange($event)">
-            <mat-option value="Watering">Gießen</mat-option>
-            <mat-option value="Fertilizing">Düngen</mat-option>
+            <mat-option value="Watering">{{ i18n.formatCareEventType('Watering') }}</mat-option>
+            <mat-option value="Fertilizing">{{ i18n.formatCareEventType('Fertilizing') }}</mat-option>
           </mat-select>
         </mat-form-field>
 
         @if (eventType() === 'Watering') {
           <mat-form-field appearance="outline">
-            <mat-label>Pflegeziel</mat-label>
+            <mat-label>{{ i18n.tx('Pflegeziel', 'Care target') }}</mat-label>
             <mat-select [ngModel]="target()" (ngModelChange)="target.set($event)">
-              <mat-option value="Pot">Topf / Substrat</mat-option>
-              <mat-option value="MossPole">Moosstab</mat-option>
+              <mat-option value="Pot">{{ i18n.tx('Topf / Substrat', 'Pot / Substrate') }}</mat-option>
+              <mat-option value="MossPole">{{ i18n.tx('Moosstab', 'Moss pole') }}</mat-option>
             </mat-select>
           </mat-form-field>
         }
 
         @if (eventType() === 'Fertilizing') {
           <mat-form-field appearance="outline">
-            <mat-label>Standard-Dünger (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Standard-Dünger (optional)', 'Default fertilizer (optional)') }}</mat-label>
             <mat-select [ngModel]="defaultFertilizerId()" (ngModelChange)="defaultFertilizerId.set($event)">
-              <mat-option [value]="null">Kein Dünger</mat-option>
+              <mat-option [value]="null">{{ i18n.tx('Kein Dünger', 'No fertilizer') }}</mat-option>
               @for (f of fertilizers(); track f.id) {
                 <mat-option [value]="f.id">{{ f.name }}</mat-option>
               }
@@ -75,18 +76,18 @@ interface BulkPlantRow {
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Standard-Dosierung (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Standard-Dosierung (optional)', 'Default dosage (optional)') }}</mat-label>
             <input matInput [ngModel]="defaultDosageText()" (ngModelChange)="defaultDosageText.set($event)" maxlength="120" />
           </mat-form-field>
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>Gemeinsame Notiz (optional)</mat-label>
+          <mat-label>{{ i18n.tx('Gemeinsame Notiz (optional)', 'Shared note (optional)') }}</mat-label>
           <input matInput [ngModel]="defaultNotes()" (ngModelChange)="defaultNotes.set($event)" maxlength="2000" />
         </mat-form-field>
       </div>
 
-      <h3>Betroffene Pflanzen (Vorschau)</h3>
+      <h3>{{ i18n.tx('Betroffene Pflanzen (Vorschau)', 'Affected plants (preview)') }}</h3>
       <ul class="ps-bulk-list">
         @for (row of rows; track row.plant.id) {
           <li class="ps-bulk-item">
@@ -100,18 +101,18 @@ interface BulkPlantRow {
             <div class="ps-bulk-item__inputs">
               @if (eventType() === 'Watering') {
                 <mat-form-field appearance="outline" class="ps-compact-field">
-                  <mat-label>Menge (ml)</mat-label>
+                  <mat-label>{{ i18n.tx('Menge (ml)', 'Amount (ml)') }}</mat-label>
                   <input matInput type="number" step="1" min="1" max="50000" [(ngModel)]="row.waterAmountMl" />
                 </mat-form-field>
               }
               @if (eventType() === 'Fertilizing') {
                 <mat-form-field appearance="outline" class="ps-compact-field">
-                  <mat-label>Abw. Dosierung</mat-label>
-                  <input matInput [(ngModel)]="row.dosageText" maxlength="120" placeholder="Standard" />
+                  <mat-label>{{ i18n.tx('Abw. Dosierung', 'Custom dosage') }}</mat-label>
+                  <input matInput [(ngModel)]="row.dosageText" maxlength="120" [placeholder]="i18n.tx('Standard', 'Default')" />
                 </mat-form-field>
               }
               <mat-form-field appearance="outline" class="ps-compact-field">
-                <mat-label>Individuelle Notiz</mat-label>
+                <mat-label>{{ i18n.tx('Individuelle Notiz', 'Individual note') }}</mat-label>
                 <input matInput [(ngModel)]="row.notes" maxlength="2000" placeholder="Optional" />
               </mat-form-field>
             </div>
@@ -120,25 +121,25 @@ interface BulkPlantRow {
       </ul>
       @if (hasMissingMossPolePlants()) {
         <p class="ps-bulk-error" role="alert">
-          Nicht alle ausgewählten Pflanzen besitzen einen Moosstab. Bitte Auswahl anpassen oder „Topf / Substrat“ wählen.
+          {{ i18n.tx('Nicht alle ausgewählten Pflanzen besitzen einen Moosstab. Bitte Auswahl anpassen oder „Topf / Substrat“ wählen.', 'Not all selected plants have a moss pole. Adjust your selection or choose "Pot / Substrate".') }}
         </p>
       }
       @if (hasInvalidWaterAmounts()) {
         <p class="ps-bulk-error" role="alert">
-          Bitte nur ganze Zahlen zwischen 1 und 50.000 ml angeben (oder Feld leer lassen).
+          {{ i18n.tx('Bitte nur ganze Zahlen zwischen 1 und 50.000 ml angeben (oder Feld leer lassen).', 'Enter whole numbers between 1 and 50,000 ml (or leave blank).') }}
         </p>
       }
     </mat-dialog-content>
 
     <mat-dialog-actions align="end">
-      <button mat-button type="button" mat-dialog-close>Abbrechen</button>
+      <button mat-button type="button" mat-dialog-close>{{ i18n.tx('Abbrechen', 'Cancel') }}</button>
       <button
         mat-flat-button
         color="primary"
         type="button"
         [disabled]="hasInvalidWaterAmounts() || hasMissingMossPolePlants()"
         (click)="confirm()">
-        Für {{ rows.length }} Pflanzen speichern
+        {{ i18n.tx('Für', 'Save for') }} {{ rows.length }} {{ i18n.tx('Pflanzen speichern', 'plants') }}
       </button>
     </mat-dialog-actions>
   `,
@@ -215,6 +216,7 @@ export class BulkCareDialogComponent implements OnInit {
   private readonly api = inject(PlantApiService);
   private readonly dialogRef = inject(MatDialogRef<BulkCareDialogComponent, BulkCareEventsRequest>);
   readonly data = inject<BulkCareDialogData>(MAT_DIALOG_DATA);
+  readonly i18n = inject(I18nService);
 
   readonly eventType = signal<CareEventType>('Watering');
   readonly target = signal<CareTarget>('Pot');

@@ -78,68 +78,68 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
         <h2>{{ i18n.t('sensors.registerTitle') }}</h2>
         <form [formGroup]="createForm" (ngSubmit)="createSensor()" class="ps-form-grid">
           <mat-form-field appearance="outline">
-            <mat-label>Quellsystem (sourceSystem)</mat-label>
-            <input matInput formControlName="sourceSystem" placeholder="z. B. zigbee2mqtt oder http-push" required />
+            <mat-label>{{ i18n.tx('Quellsystem (sourceSystem)', 'Source system (sourceSystem)') }}</mat-label>
+            <input matInput formControlName="sourceSystem" [placeholder]="i18n.tx('z. B. zigbee2mqtt oder http-push', 'e.g. zigbee2mqtt or http-push')" required />
             @if (createForm.controls.sourceSystem.hasError('pattern')) {
-              <mat-error>Nur Buchstaben, Ziffern sowie '.', '_' oder '-' erlaubt (ohne Leerzeichen).</mat-error>
+              <mat-error>{{ i18n.tx("Nur Buchstaben, Ziffern sowie '.', '_' oder '-' erlaubt (ohne Leerzeichen).", "Only letters, digits, '.', '_' or '-' allowed (no spaces).") }}</mat-error>
             } @else if (createForm.controls.sourceSystem.hasError('required')) {
-              <mat-error>Pflichtfeld.</mat-error>
+              <mat-error>{{ i18n.tx('Pflichtfeld.', 'Required.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Externe Geräte-ID</mat-label>
-            <input matInput formControlName="externalDeviceId" placeholder="z. B. sensor-wohnzimmer-01" required />
+            <mat-label>{{ i18n.tx('Externe Geräte-ID', 'External device ID') }}</mat-label>
+            <input matInput formControlName="externalDeviceId" [placeholder]="i18n.tx('z. B. sensor-wohnzimmer-01', 'e.g. sensor-livingroom-01')" required />
             @if (createForm.controls.externalDeviceId.hasError('required')) {
-              <mat-error>Pflichtfeld.</mat-error>
+              <mat-error>{{ i18n.tx('Pflichtfeld.', 'Required.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Anzeigename</mat-label>
-            <input matInput formControlName="displayName" placeholder="z. B. Monstera-Sensor" required />
+            <mat-label>{{ i18n.tx('Anzeigename', 'Display name') }}</mat-label>
+            <input matInput formControlName="displayName" [placeholder]="i18n.tx('z. B. Monstera-Sensor', 'e.g. Monstera sensor')" required />
             @if (createForm.controls.displayName.hasError('required')) {
-              <mat-error>Pflichtfeld.</mat-error>
+              <mat-error>{{ i18n.tx('Pflichtfeld.', 'Required.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Sensortyp</mat-label>
+            <mat-label>{{ i18n.tx('Sensortyp', 'Sensor type') }}</mat-label>
             <mat-select formControlName="sensorKind">
-              @for (opt of sensorKindOptions; track opt.value) {
+              @for (opt of i18n.sensorKindOptions(); track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Veraltet nach (Minuten)</mat-label>
+            <mat-label>{{ i18n.tx('Veraltet nach (Minuten)', 'Stale after (minutes)') }}</mat-label>
             <input matInput type="number" min="5" max="43200" formControlName="staleAfterMinutes" />
             @if (createForm.controls.staleAfterMinutes.hasError('min') || createForm.controls.staleAfterMinutes.hasError('max')) {
-              <mat-error>Erlaubt: 5 bis 43.200 Minuten.</mat-error>
+              <mat-error>{{ i18n.tx('Erlaubt: 5 bis 43.200 Minuten.', 'Allowed: 5 to 43,200 minutes.') }}</mat-error>
             }
           </mat-form-field>
 
           <div class="ps-form-actions">
             <button mat-flat-button color="primary" type="submit" [disabled]="createForm.invalid || busy()">
               <mat-icon>add</mat-icon>
-              Sensor anlegen
+              {{ i18n.tx('Sensor anlegen', 'Add sensor') }}
             </button>
           </div>
         </form>
       </section>
 
       <section class="ps-card ps-section">
-        <h2>Registrierte Sensoren ({{ sensors().length }})</h2>
+        <h2>{{ i18n.tx('Registrierte Sensoren', 'Registered Sensors') }} ({{ sensors().length }})</h2>
 
         @if (loading()) {
           <div class="ps-loading">
             <mat-spinner diameter="32" />
-            <span>Sensoren werden geladen…</span>
+            <span>{{ i18n.tx('Sensoren werden geladen…', 'Loading sensors…') }}</span>
           </div>
         } @else if (sensors().length === 0) {
           <p class="ps-muted">
-            Noch keine Sensoren registriert. Persephone's Sentinel funktioniert auch vollständig sensorlos über manuelle Kontrollen.
+            {{ i18n.tx("Noch keine Sensoren registriert. Persephone's Sentinel funktioniert auch vollständig sensorlos über manuelle Kontrollen.", "No sensors registered yet. Persephone's Sentinel works completely sensor-free via manual checks.") }}
           </p>
         } @else {
           <div class="ps-sensor-cards">
@@ -152,7 +152,7 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
                     <strong>{{ sensor.displayName }}</strong>
                     <div class="ps-muted ps-small">
                       {{ sensor.sourceSystem }} / <code>{{ sensor.externalDeviceId }}</code>
-                      · {{ formatKind(sensor.sensorKind) }}
+                      · {{ i18n.formatSensorKind(sensor.sensorKind) }}
                     </div>
                   </div>
                   <span
@@ -160,32 +160,32 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
                     [class.ps-badge--ok]="sensor.freshness === 'Current'"
                     [class.ps-badge--check]="sensor.freshness === 'Stale'"
                     [class.ps-badge--unknown]="sensor.freshness === 'NoData' || sensor.freshness === 'Unreachable'">
-                    {{ formatFreshness(sensor.freshness) }}
+                    {{ i18n.formatSensorFreshness(sensor.freshness) }}
                   </span>
                 </div>
 
                 <div class="ps-sensor-meta">
                   <span>
-                    Zuordnung: <strong>{{ resolveAssignmentLabel(sensor.activeAssignment) }}</strong>
+                    {{ i18n.tx('Zuordnung:', 'Assignment:') }} <strong>{{ resolveAssignmentLabel(sensor.activeAssignment) }}</strong>
                   </span>
                   <span>
-                    Letzte Feuchte:
+                    {{ i18n.tx('Letzte Feuchte:', 'Latest moisture:') }}
                     @if (sensor.latestMoistureMeasurement; as m) {
                       <strong>{{ m.rawValue }} {{ m.unit }}</strong>
                       ({{ m.observedAtUtc | date: 'short' }})
                     } @else {
-                      <em>keine</em>
+                      <em>{{ i18n.tx('keine', 'none') }}</em>
                     }
                   </span>
                   @if (sensor.latestBatteryMeasurement; as b) {
-                    <span>Batterie: <strong>{{ b.rawValue }} {{ b.unit }}</strong></span>
+                    <span>{{ i18n.tx('Batterie:', 'Battery:') }} <strong>{{ b.rawValue }} {{ b.unit }}</strong></span>
                   }
                   <span>
-                    Kalibrierung:
+                    {{ i18n.tx('Kalibrierung:', 'Calibration:') }}
                     @if (sensor.activeCalibration; as cal) {
-                      {{ formatSubstrate(cal.substrateType) }} ({{ cal.dryRawValue }}–{{ cal.wetRawValue }})
+                      {{ i18n.formatSubstrate(cal.substrateType) }} ({{ cal.dryRawValue }}–{{ cal.wetRawValue }})
                     } @else {
-                      <em>unkalibriert</em>
+                      <em>{{ i18n.tx('unkalibriert', 'uncalibrated') }}</em>
                     }
                   </span>
                 </div>
@@ -193,7 +193,7 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
                 <div class="ps-sensor-card__actions">
                   <button mat-stroked-button type="button" (click)="selectSensor(sensor.id)">
                     <mat-icon>tune</mat-icon>
-                    Zuordnen / Kalibrieren / Verlauf
+                    {{ i18n.tx('Zuordnen / Kalibrieren / Verlauf', 'Assign / Calibrate / History') }}
                   </button>
                 </div>
               </article>
@@ -210,57 +210,57 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
             <h2>{{ detail.displayName }}</h2>
             <p class="ps-muted ps-small">
               {{ detail.sourceSystem }} / <code>{{ detail.externalDeviceId }}</code>
-              · Aktiv zugeordnet: <strong>{{ resolveAssignmentLabel(detail.activeAssignment) }}</strong>
+              · {{ i18n.tx('Aktiv zugeordnet:', 'Active assignment:') }} <strong>{{ resolveAssignmentLabel(detail.activeAssignment) }}</strong>
             </p>
           </div>
           @if (detail.activeAssignment) {
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="unassign(detail.id)">
               <mat-icon>link_off</mat-icon>
-              Zuordnung lösen
+              {{ i18n.tx('Zuordnung lösen', 'Unassign') }}
             </button>
           }
         </div>
 
         <div class="ps-detail-grid">
           <div>
-            <h3>Pflanze oder Gefäß zuordnen</h3>
+            <h3>{{ i18n.tx('Pflanze oder Gefäß zuordnen', 'Assign to plant or container') }}</h3>
             <p class="ps-muted ps-small">
-              Ein Sensorwechsel schließt frühere Zuordnungen historisch sauber ab.
+              {{ i18n.tx('Ein Sensorwechsel schließt frühere Zuordnungen historisch sauber ab.', 'Reassigning cleanly closes previous assignments in history.') }}
             </p>
             <form [formGroup]="assignForm" (ngSubmit)="assignSensor(detail.id)" class="ps-stack-form">
               <mat-form-field appearance="outline">
-                <mat-label>Ziel auswählen</mat-label>
+                <mat-label>{{ i18n.tx('Ziel auswählen', 'Select target') }}</mat-label>
                 <mat-select formControlName="target" required>
                   @for (p of activePlants(); track p.id) {
-                    <mat-option [value]="'plant:' + p.id">Pflanze: {{ p.primaryLabel }}</mat-option>
+                    <mat-option [value]="'plant:' + p.id">{{ i18n.tx('Pflanze:', 'Plant:') }} {{ p.primaryLabel }}</mat-option>
                   }
                   @for (c of containers(); track c.id) {
-                    <mat-option [value]="'container:' + c.id">Gefäß: {{ c.name }}</mat-option>
+                    <mat-option [value]="'container:' + c.id">{{ i18n.tx('Gefäß:', 'Container:') }} {{ c.name }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
 
               <mat-form-field appearance="outline">
-                <mat-label>Notiz (optional)</mat-label>
+                <mat-label>{{ i18n.tx('Notiz (optional)', 'Notes (optional)') }}</mat-label>
                 <input matInput formControlName="notes" maxlength="500" />
               </mat-form-field>
 
               <button mat-flat-button color="primary" type="submit" [disabled]="assignForm.invalid || busy()">
-                Zuordnung speichern
+                {{ i18n.tx('Zuordnung speichern', 'Save assignment') }}
               </button>
             </form>
           </div>
 
           <div>
-            <h3>Kalibrierung hinterlegen (versioniert)</h3>
+            <h3>{{ i18n.tx('Kalibrierung hinterlegen (versioniert)', 'Add calibration (versioned)') }}</h3>
             <p class="ps-muted ps-small">
-              Gespeicherte Rohwerte werden niemals überschrieben. Für kapazitive Sensoren darf der Trockenwert größer als der Nasswert sein.
+              {{ i18n.tx('Gespeicherte Rohwerte werden niemals überschrieben. Für kapazitive Sensoren darf der Trockenwert größer als der Nasswert sein.', 'Stored raw readings are never overwritten. For capacitive sensors, the dry value may be higher than the wet value.') }}
             </p>
             <form [formGroup]="calibrationForm" (ngSubmit)="addCalibration(detail.id)" class="ps-stack-form">
               <mat-form-field appearance="outline">
-                <mat-label>Substrattyp</mat-label>
+                <mat-label>{{ i18n.tx('Substrattyp', 'Substrate type') }}</mat-label>
                 <mat-select formControlName="substrateType">
-                  @for (opt of substrateOptions; track opt.value) {
+                  @for (opt of i18n.substrateOptions(); track opt.value) {
                     <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
                   }
                 </mat-select>
@@ -268,27 +268,27 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
 
               <div class="ps-two-col">
                 <mat-form-field appearance="outline">
-                  <mat-label>Trocken-Rohwert</mat-label>
+                  <mat-label>{{ i18n.tx('Trocken-Rohwert', 'Dry raw value') }}</mat-label>
                   <input matInput type="number" step="any" formControlName="dryRawValue" required />
                 </mat-form-field>
 
                 <mat-form-field appearance="outline">
-                  <mat-label>Nass-Rohwert</mat-label>
+                  <mat-label>{{ i18n.tx('Nass-Rohwert', 'Wet raw value') }}</mat-label>
                   <input matInput type="number" step="any" formControlName="wetRawValue" required />
                 </mat-form-field>
               </div>
 
               @if (calibrationForm.hasError('identicalBounds')) {
-                <p class="ps-inline-error" role="alert">Trocken- und Nass-Rohwert dürfen nicht identisch sein.</p>
+                <p class="ps-inline-error" role="alert">{{ i18n.tx('Trocken- und Nass-Rohwert dürfen nicht identisch sein.', 'Dry and wet raw values must not be identical.') }}</p>
               }
 
               <mat-form-field appearance="outline">
-                <mat-label>Notiz (optional)</mat-label>
+                <mat-label>{{ i18n.tx('Notiz (optional)', 'Notes (optional)') }}</mat-label>
                 <input matInput formControlName="notes" maxlength="500" />
               </mat-form-field>
 
               <button mat-flat-button color="primary" type="submit" [disabled]="calibrationForm.invalid || busy()">
-                Kalibrierung speichern
+                {{ i18n.tx('Kalibrierung speichern', 'Save calibration') }}
               </button>
             </form>
           </div>
@@ -296,20 +296,20 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
 
         <div class="ps-history-columns">
           <div>
-            <h3>Zuordnungshistorie ({{ detail.assignments.length }})</h3>
+            <h3>{{ i18n.tx('Zuordnungshistorie', 'Assignment History') }} ({{ detail.assignments.length }})</h3>
             @if (detail.assignments.length === 0) {
-              <p class="ps-muted ps-small">Noch keine Zuordnungen vorhanden.</p>
+              <p class="ps-muted ps-small">{{ i18n.tx('Noch keine Zuordnungen vorhanden.', 'No assignments yet.') }}</p>
             } @else {
               <ul class="ps-measurement-list">
                 @for (a of detail.assignments; track a.id) {
                   <li>
                     <strong>{{ resolveAssignmentLabel(a) }}</strong>
                     <span class="ps-muted ps-small">
-                      ab {{ a.assignedFromUtc | date: 'short' }}
+                      {{ i18n.tx('ab', 'from') }} {{ a.assignedFromUtc | date: 'short' }}
                       @if (a.assignedUntilUtc) {
-                        bis {{ a.assignedUntilUtc | date: 'short' }}
+                        {{ i18n.tx('bis', 'to') }} {{ a.assignedUntilUtc | date: 'short' }}
                       } @else {
-                        (aktiv)
+                        ({{ i18n.tx('aktiv', 'active') }})
                       }
                     </span>
                   </li>
@@ -319,20 +319,20 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
           </div>
 
           <div>
-            <h3>Kalibrierungshistorie ({{ detail.calibrations.length }})</h3>
+            <h3>{{ i18n.tx('Kalibrierungshistorie', 'Calibration History') }} ({{ detail.calibrations.length }})</h3>
             @if (detail.calibrations.length === 0) {
-              <p class="ps-muted ps-small">Noch keine Kalibrierungen hinterlegt.</p>
+              <p class="ps-muted ps-small">{{ i18n.tx('Noch keine Kalibrierungen hinterlegt.', 'No calibrations added yet.') }}</p>
             } @else {
               <ul class="ps-measurement-list">
                 @for (c of detail.calibrations; track c.id) {
                   <li>
-                    <strong>{{ formatSubstrate(c.substrateType) }}: {{ c.dryRawValue }}–{{ c.wetRawValue }}</strong>
+                    <strong>{{ i18n.formatSubstrate(c.substrateType) }}: {{ c.dryRawValue }}–{{ c.wetRawValue }}</strong>
                     <span class="ps-muted ps-small">
-                      ab {{ c.validFromUtc | date: 'short' }}
+                      {{ i18n.tx('ab', 'from') }} {{ c.validFromUtc | date: 'short' }}
                       @if (c.validUntilUtc) {
-                        bis {{ c.validUntilUtc | date: 'short' }}
+                        {{ i18n.tx('bis', 'to') }} {{ c.validUntilUtc | date: 'short' }}
                       } @else {
-                        (aktiv)
+                        ({{ i18n.tx('aktiv', 'active') }})
                       }
                     </span>
                   </li>
@@ -343,9 +343,9 @@ function distinctCalibrationBoundsValidator(group: AbstractControl): ValidationE
         </div>
 
         <div class="ps-measurements">
-          <h3>Letzte Rohmessungen ({{ detail.recentMeasurements.length }})</h3>
+          <h3>{{ i18n.tx('Letzte Rohmessungen', 'Recent Raw Measurements') }} ({{ detail.recentMeasurements.length }})</h3>
           @if (detail.recentMeasurements.length === 0) {
-            <p class="ps-muted ps-small">Noch keine Messwerte eingegangen.</p>
+            <p class="ps-muted ps-small">{{ i18n.tx('Noch keine Messwerte eingegangen.', 'No measurements received yet.') }}</p>
           } @else {
             <ul class="ps-measurement-list">
               @for (m of detail.recentMeasurements; track m.id) {

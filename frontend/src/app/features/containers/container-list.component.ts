@@ -42,44 +42,44 @@ import { PlantApiService } from '../../core/services/plant-api.service';
       </div>
       <button mat-flat-button color="primary" type="button" (click)="showForm.set(!showForm())">
         <mat-icon>{{ showForm() ? 'close' : 'add' }}</mat-icon>
-        {{ showForm() ? 'Formular schließen' : 'Gefäß anlegen' }}
+        {{ showForm() ? i18n.tx('Formular schließen', 'Close form') : i18n.tx('Gefäß anlegen', 'Add container') }}
       </button>
     </section>
 
     @if (showForm()) {
       <section class="ps-card ps-container-form-card">
-        <h2>Neues Pflanzgefäß</h2>
+        <h2>{{ i18n.tx('Neues Pflanzgefäß', 'New container') }}</h2>
         <form [formGroup]="form" (ngSubmit)="createContainer()" class="ps-container-form">
           <mat-form-field appearance="outline">
-            <mat-label>Gefäßname</mat-label>
-            <input matInput formControlName="name" placeholder="z. B. Fensterbank-Schale Süd" maxlength="120" />
+            <mat-label>{{ i18n.tx('Gefäßname', 'Container name') }}</mat-label>
+            <input matInput formControlName="name" [placeholder]="i18n.tx('z. B. Fensterbank-Schale Süd', 'e.g. South windowsill planter')" maxlength="120" />
             @if (form.controls.name.touched && form.controls.name.hasError('required')) {
-              <mat-error>Bitte gib einen Gefäßnamen an.</mat-error>
+              <mat-error>{{ i18n.tx('Bitte gib einen Gefäßnamen an.', 'Please enter a container name.') }}</mat-error>
             }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Standort (optional)</mat-label>
-            <input matInput formControlName="locationName" placeholder="z. B. Wohnzimmer" maxlength="100" />
+            <mat-label>{{ i18n.tx('Standort (optional)', 'Location (optional)') }}</mat-label>
+            <input matInput formControlName="locationName" [placeholder]="i18n.tx('z. B. Wohnzimmer', 'e.g. Living room')" maxlength="100" />
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Gemeinsames Substrat</mat-label>
+            <mat-label>{{ i18n.tx('Gemeinsames Substrat', 'Shared substrate') }}</mat-label>
             <mat-select formControlName="substrateType">
-              @for (opt of substrateOptions; track opt.value) {
+              @for (opt of i18n.substrateOptions(); track opt.value) {
                 <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Substratnotiz (optional)</mat-label>
+            <mat-label>{{ i18n.tx('Substratnotiz (optional)', 'Substrate notes (optional)') }}</mat-label>
             <input matInput formControlName="substrateNotes" maxlength="2000" />
           </mat-form-field>
 
           <div class="ps-container-form__actions">
             <button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || submitting()">
-              {{ submitting() ? 'Speichert…' : 'Gefäß speichern' }}
+              {{ submitting() ? i18n.tx('Speichert…', 'Saving…') : i18n.tx('Gefäß speichern', 'Save container') }}
             </button>
           </div>
         </form>
@@ -89,18 +89,18 @@ import { PlantApiService } from '../../core/services/plant-api.service';
     @if (errorMessage()) {
       <div class="ps-error-banner" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button mat-stroked-button type="button" (click)="loadContainers()">Erneut versuchen</button>
+        <button mat-stroked-button type="button" (click)="loadContainers()">{{ i18n.tx('Erneut versuchen', 'Try again') }}</button>
       </div>
     }
 
     @if (loading()) {
       <div class="ps-state-box">
         <mat-spinner diameter="36" />
-        <p>Pflanzgefäße werden geladen…</p>
+        <p>{{ i18n.tx('Pflanzgefäße werden geladen…', 'Loading containers…') }}</p>
       </div>
     } @else if (!errorMessage() && containers().length === 0) {
       <div class="ps-card ps-empty-box">
-        <p>Noch keine gemeinsamen Pflanzgefäße angelegt. Einzelne Pflanzen funktionieren auch ohne gemeinsames Gefäß.</p>
+        <p>{{ i18n.tx('Noch keine gemeinsamen Pflanzgefäße angelegt. Einzelne Pflanzen funktionieren auch ohne gemeinsames Gefäß.', 'No shared containers created yet. Individual plants work fine without a shared container.') }}</p>
       </div>
     } @else if (containers().length > 0) {
       <div class="ps-container-grid">
@@ -110,23 +110,23 @@ import { PlantApiService } from '../../core/services/plant-api.service';
               <div>
                 <h2>{{ c.name }}</h2>
                 <p class="ps-container-card__meta">
-                  {{ c.locationName || 'Kein Standort' }} · {{ formatSubstrate(c.substrateType) }}
+                  {{ c.locationName || i18n.tx('Kein Standort', 'No location') }} · {{ i18n.formatSubstrate(c.substrateType) }}
                 </p>
               </div>
               @if (c.conflict.hasConflict) {
-                <span class="ps-badge ps-badge--conflict">Pflegekonflikt</span>
+                <span class="ps-badge ps-badge--conflict">{{ i18n.tx('Pflegekonflikt', 'Care conflict') }}</span>
               }
             </div>
 
             @if (c.conflict.hasConflict) {
               <div class="ps-error-banner" role="alert">
-                <span>{{ c.conflict.conflictSummary }}</span>
+                <span>{{ i18n.localizeServerText(c.conflict.conflictSummary) }}</span>
               </div>
             }
 
-            <h3>Zugeordnete Pflanzen ({{ c.plants.length }})</h3>
+            <h3>{{ i18n.tx('Zugeordnete Pflanzen', 'Assigned plants') }} ({{ c.plants.length }})</h3>
             @if (c.plants.length === 0) {
-              <p class="ps-container-card__empty">Noch keine Pflanzen zugeordnet.</p>
+              <p class="ps-container-card__empty">{{ i18n.tx('Noch keine Pflanzen zugeordnet.', 'No plants assigned yet.') }}</p>
             } @else {
               <ul class="ps-member-list">
                 @for (m of c.plants; track m.plantId) {
@@ -134,10 +134,10 @@ import { PlantApiService } from '../../core/services/plant-api.service';
                     <div class="ps-member-list__head">
                       <a [routerLink]="['/plants', m.plantId]">{{ m.primaryLabel }}</a>
                       @if (m.isArchived) {
-                        <span class="ps-badge ps-badge--archived">Archiviert</span>
+                        <span class="ps-badge ps-badge--archived">{{ i18n.tx('Archiviert', 'Archived') }}</span>
                       }
                     </div>
-                    <span>{{ formatMoisturePreference(m.effectiveMoisturePreference) }}</span>
+                    <span>{{ i18n.formatMoisturePreference(m.effectiveMoisturePreference) }}</span>
                   </li>
                 }
               </ul>

@@ -6,11 +6,12 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { environment } from '../environments/environment';
 import { demoBackendInterceptor } from './core/demo/demo-backend.interceptor';
 import { authInterceptor } from './core/interceptors/auth.interceptor';
+import { languageInterceptor } from './core/interceptors/language.interceptor';
 import { routes } from './app.routes';
 
 const httpInterceptors = environment.demoMode
-  ? [demoBackendInterceptor, authInterceptor]
-  : [authInterceptor];
+  ? [languageInterceptor, demoBackendInterceptor, authInterceptor]
+  : [languageInterceptor, authInterceptor];
 
 export const appConfig: ApplicationConfig = {
   providers: [

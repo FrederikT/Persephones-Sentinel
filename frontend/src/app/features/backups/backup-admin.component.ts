@@ -79,34 +79,37 @@ import { ThemeService } from '../../core/services/theme.service';
 
     @if (authStatus(); as auth) {
       <section class="ps-card ps-admin-section">
-        <h2>Sicherheitsmodus</h2>
+        <h2>{{ i18n.tx('Sicherheitsmodus', 'Security Mode') }}</h2>
         @if (!auth.isAuthRequired) {
           <p class="ps-security-warn" role="status">
             <mat-icon aria-hidden="true">warning</mat-icon>
-            <strong>Modus LocalTrusted aktiv:</strong> Kein Login erforderlich – ausschließlich für vertrauenswürdiges lokales LAN oder Entwicklung nutzen. Für Fernzugriff <code>Sentinel__Security__AuthMode=Required</code> hinter einem HTTPS-Reverse-Proxy aktivieren.
+            <strong>{{ i18n.tx('Modus LocalTrusted aktiv:', 'LocalTrusted mode active:') }}</strong>
+            {{ i18n.tx('Kein Login erforderlich – ausschließlich für vertrauenswürdiges lokales LAN oder Entwicklung nutzen. Für Fernzugriff', 'No login required — use only on trusted local networks or development. For remote access enable') }}
+            <code>Sentinel__Security__AuthMode=Required</code>
+            {{ i18n.tx('hinter einem HTTPS-Reverse-Proxy aktivieren.', 'behind an HTTPS reverse proxy.') }}
           </p>
         } @else {
           <div class="ps-auth-row">
             <span>
-              <strong>Modus Required aktiv</strong> · Angemeldet als <strong>{{ auth.displayName || auth.username }}</strong>
+              <strong>{{ i18n.tx('Modus Required aktiv', 'Required mode active') }}</strong> · {{ i18n.tx('Angemeldet als', 'Signed in as') }} <strong>{{ auth.displayName || auth.username }}</strong>
             </span>
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="logout()">
               <mat-icon>logout</mat-icon>
-              Abmelden
+              {{ i18n.tx('Abmelden', 'Sign out') }}
             </button>
           </div>
 
           <form [formGroup]="pwForm" (ngSubmit)="changePassword()" class="ps-pw-form">
             <mat-form-field appearance="outline">
-              <mat-label>Aktuelles Passwort</mat-label>
+              <mat-label>{{ i18n.tx('Aktuelles Passwort', 'Current password') }}</mat-label>
               <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" required />
             </mat-form-field>
             <mat-form-field appearance="outline">
-              <mat-label>Neues Passwort (mind. 10 Zeichen)</mat-label>
+              <mat-label>{{ i18n.tx('Neues Passwort (mind. 10 Zeichen)', 'New password (min. 10 chars)') }}</mat-label>
               <input matInput type="password" formControlName="newPassword" autocomplete="new-password" required />
             </mat-form-field>
             <button mat-stroked-button color="primary" type="submit" [disabled]="busy() || pwForm.invalid">
-              Passwort ändern
+              {{ i18n.tx('Passwort ändern', 'Change password') }}
             </button>
           </form>
         }
@@ -115,9 +118,9 @@ import { ThemeService } from '../../core/services/theme.service';
 
     <div class="ps-admin-grid">
       <section class="ps-card ps-admin-section">
-        <h2>Lokale Komplettbackups ({{ backups().length }})</h2>
+        <h2>{{ i18n.tx('Lokale Komplettbackups', 'Local Full Backups') }} ({{ backups().length }})</h2>
         @if (backups().length === 0) {
-          <p class="ps-muted">Noch keine Backup-Archive vorhanden.</p>
+          <p class="ps-muted">{{ i18n.tx('Noch keine Backup-Archive vorhanden.', 'No backup archives available yet.') }}</p>
         } @else {
           <ul class="ps-backup-list">
             @for (b of backups(); track b.fileName) {
@@ -127,13 +130,13 @@ import { ThemeService } from '../../core/services/theme.service';
                   <div class="ps-muted">
                     {{ b.createdAtUtc | date:'dd.MM.yyyy, HH:mm' }} · {{ formatBytes(b.sizeBytes) }}
                     @if (b.photoCount !== null) {
-                      · {{ b.photoCount }} Originalfotos
+                      · {{ b.photoCount }} {{ i18n.tx('Originalfotos', 'original photos') }}
                     }
                   </div>
                 </div>
                 <div class="ps-backup-actions">
-                  <a mat-stroked-button [href]="b.downloadUrl" download>Herunterladen</a>
-                  <button mat-button type="button" [disabled]="busy()" (click)="deleteBackup(b)">Löschen</button>
+                  <a mat-stroked-button [href]="b.downloadUrl" download>{{ i18n.tx('Herunterladen', 'Download') }}</a>
+                  <button mat-button type="button" [disabled]="busy()" (click)="deleteBackup(b)">{{ i18n.tx('Löschen', 'Delete') }}</button>
                 </div>
               </li>
             }
@@ -142,9 +145,9 @@ import { ThemeService } from '../../core/services/theme.service';
       </section>
 
       <section class="ps-card ps-admin-section">
-        <h2>Wiederherstellung (Restore)</h2>
+        <h2>{{ i18n.tx('Wiederherstellung (Restore)', 'Restore from Backup') }}</h2>
         <p class="ps-muted">
-          Lädt ein versioniertes Sentinel-ZIP-Archiv hoch, prüft vorab alle SHA-256-Prüfsummen im Manifest sowie die SQLite-Integrität und stellt Datenbank und Originalfotos gemeinsam wieder her.
+          {{ i18n.tx('Lädt ein versioniertes Sentinel-ZIP-Archiv hoch, prüft vorab alle SHA-256-Prüfsummen im Manifest sowie die SQLite-Integrität und stellt Datenbank und Originalfotos gemeinsam wieder her.', 'Uploads a versioned Sentinel ZIP archive, verifies all SHA-256 manifest checksums and SQLite integrity upfront, and restores the database and original photos together.') }}
         </p>
 
         <input
@@ -155,23 +158,23 @@ import { ThemeService } from '../../core/services/theme.service';
           (change)="onRestoreFileSelected($event)" />
         <button mat-stroked-button color="primary" type="button" [disabled]="busy()" (click)="restoreInput.click()">
           <mat-icon>restore</mat-icon>
-          Backup-Archiv (.zip) wiederherstellen
+          {{ i18n.tx('Backup-Archiv (.zip) wiederherstellen', 'Restore backup archive (.zip)') }}
         </button>
 
         <hr class="ps-divider" />
 
-        <h2>Pflegehistorie exportieren</h2>
+        <h2>{{ i18n.tx('Pflegehistorie exportieren', 'Export Care History') }}</h2>
         <p class="ps-muted">
-          Eigenständiger Export aller Pflanzen und Pflegeereignisse (inkl. Topf/Moosstab-Ziel) ohne Passwort-Hashes oder Geheimnisse.
+          {{ i18n.tx('Eigenständiger Export aller Pflanzen und Pflegeereignisse (inkl. Topf/Moosstab-Ziel) ohne Passwort-Hashes oder Geheimnisse.', 'Standalone export of all plants and care events (including pot/moss pole target) without password hashes or secrets.') }}
         </p>
         <div class="ps-export-actions">
           <a mat-stroked-button href="/api/v1/exports/care-history?format=csv" download>
             <mat-icon>table_view</mat-icon>
-            CSV herunterladen
+            {{ i18n.tx('CSV herunterladen', 'Download CSV') }}
           </a>
           <a mat-stroked-button href="/api/v1/exports/care-history?format=json" target="_blank" rel="noopener noreferrer">
             <mat-icon>data_object</mat-icon>
-            JSON exportieren
+            {{ i18n.tx('JSON exportieren', 'Export JSON') }}
           </a>
         </div>
       </section>
