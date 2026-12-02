@@ -9,6 +9,16 @@
   <em>Eigenständige, selbst gehostete Zimmerpflanzen-Pflegeverwaltung (PWA) mit optionaler Bodenfeuchtigkeitssensorik.</em>
 </p>
 
+<p align="center">
+  <a href="https://frederikt.github.io/Persephones-Sentinel/"><strong>Live-Demo im Browser testen (GitHub Pages)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#quickstart-mit-docker-compose">Docker Quickstart</a>
+  &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md">Architektur</a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE">MIT-Lizenz</a>
+</p>
+
 ---
 
 ## Überblick / Overview
@@ -106,6 +116,8 @@ npm --prefix frontend start
 ---
 
 ## Statische Demo (ohne Backend / GitHub Pages)
+
+**Live-Demo:** [https://frederikt.github.io/Persephones-Sentinel/](https://frederikt.github.io/Persephones-Sentinel/)
 
 Zum unverbindlichen Ausprobieren ohne laufendes .NET-Backend gibt es die Angular-Konfiguration `demo`. Sie bedient `/api/v1/*`-Aufrufe über einen clientseitigen Mock-Interceptor (`localStorage`) mit rein synthetischen Beispieldaten (inkl. Moosstab, kalibriertem Demo-Sensor und Gefäßkonflikt):
 
