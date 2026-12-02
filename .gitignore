@@ -36,6 +36,13 @@ test-results/
 /data/
 /uploads/
 /backups/
+backend/**/data/
+backend/**/uploads/
+backend/**/backups/
+sentinel-backup-*.zip
+
+# Local agent harness
+.agents/
 
 # Environment & Secrets
 .env

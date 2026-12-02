@@ -1,7 +1,7 @@
 # Ergänzender Architekturreview – Sensor Interoperability
 
-**Stand:** 30. November 2026 (Commit `cccdf7c`, nach Meilenstein 3, vor Beginn von Meilenstein 4)  
-**Status:** Review vorgelegt – wartet auf ausdrückliche Freigabe vor Änderungen an Code, Schema oder ADRs
+**Stand:** 30. November 2026 (historisches Review-Dokument aus Stand `cccdf7c`, vor Meilenstein 4)  
+**Status:** Freigegeben & umgesetzt – die beschlossene Hybridarchitektur (Alternative E) ist verbindlich in [ADR 0006](adr/0006-sensor-interoperability-and-ingest-contract.md) dokumentiert und seit Meilenstein 4 implementiert.
 
 ---
 

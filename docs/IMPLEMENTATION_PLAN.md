@@ -166,4 +166,4 @@ PersephonesSentinel/
 2. Backend-Tests (`dotnet test`) und Frontend-Tests/Build (`npm test`, `npm run build`) laufen lokal erfolgreich durch.
 3. OpenAPI-Vertrag und EF-Core-Migrationen sind aktuell und versioniert.
 4. Dokumentation (`README.md`, `docs/ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, relevante ADRs) ist aktualisiert.
-5. Änderungen sind sauber mit Conventional Commits eingecheckt und auf das private GitHub-Repository gepusht.
+5. Änderungen sind sauber mit Conventional Commits eingecheckt und auf das GitHub-Repository gepusht.
